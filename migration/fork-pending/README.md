@@ -17,6 +17,18 @@
   `feat/conversation-agent` 上仍有完整版本）。
 - 注意：这些文件当前不参与 workspace 构建，因此不影响 1.0 基础工程。
 
+## 移植进度
+
+- [x] 第一批：纯逻辑层（2026-11-29，ca36313）
+  - `packages/workbench/src/lib/conversation-agent/` 12 个模块 + `lib/canvas/canvas-layout-planner.ts`
+  - 9 个测试迁移到 node:test，新增 138 个用例全部通过
+  - 依赖会话 store 的 `session-isolation.test.ts`、`formatSessionTitle` 与多会话隔离用例留到第四批
+- [ ] 第二批：画布工具适配（8 个 `canvas_*` 工具 → 1.0 shared canvas ops）
+- [ ] 第三批：生图/改图与 `apply_prompt` 适配
+- [ ] 第四批：会话/任务状态与 localforage 数据迁移
+- [ ] 第五批：画布对话面板 UI（并入画布 Agent 面板）
+- [ ] 第六批：服务端模式重写（Express/FsStorage）
+
 ## 验证基线（2026-11-29，upstream a848b46）
 
 - 通过：`pnpm build:web`、`build:cli`、`build:node-plugins`、`lint:plugins`、`apps/docs types:check`
