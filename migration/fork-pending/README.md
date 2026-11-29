@@ -23,7 +23,10 @@
   - `packages/workbench/src/lib/conversation-agent/` 12 个模块 + `lib/canvas/canvas-layout-planner.ts`
   - 9 个测试迁移到 node:test，新增 138 个用例全部通过
   - 依赖会话 store 的 `session-isolation.test.ts`、`formatSessionTitle` 与多会话隔离用例留到第四批
-- [ ] 第二批：画布工具适配（8 个 `canvas_*` 工具 → 1.0 shared canvas ops）
+- [x] 第二批：画布工具适配（2026-11-29）
+  - `lib/conversation-agent/canvas-tools.ts`：8 个 `canvas_*` 工具改为适配 1.0 的 `canvasContext.applyOps`（异步提交），并同步刷新 store 快照
+  - `tests/canvas-agent-tools.test.ts`：13 个用例，含布局规划与 8 个工具
+  - `tools.ts` 中 `generate_image`/`edit_image`/`apply_prompt` 的分发逻辑留到第三批
 - [ ] 第三批：生图/改图与 `apply_prompt` 适配
 - [ ] 第四批：会话/任务状态与 localforage 数据迁移
 - [ ] 第五批：画布对话面板 UI（并入画布 Agent 面板）

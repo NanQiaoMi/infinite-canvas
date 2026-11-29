@@ -131,6 +131,10 @@ export class Expectation {
         this.assert(typeof this.actual === "number" && this.actual < expected, "toBeLessThan", `expected < ${expected}`);
     }
 
+    toBeLessThanOrEqual(expected: number): void {
+        this.assert(typeof this.actual === "number" && this.actual <= expected, "toBeLessThanOrEqual", `expected <= ${expected}`);
+    }
+
     toMatch(expected: string | RegExp): void {
         const actual = String(this.actual);
         const pass = typeof expected === "string" ? actual.includes(expected) : expected.test(actual);
