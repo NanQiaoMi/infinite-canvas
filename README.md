@@ -82,6 +82,18 @@ AI 请求由浏览器直接发往你配置的 OpenAI 兼容接口，画布、资
       <sub><b>服务端管理后台</b> · 渠道托管、按能力与 IP 的额度策略配置</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/canvas-agent.png" alt="画布与 AI 助手面板" />
+      <br />
+      <sub><b>画布与 Agent 助手</b> · 在无限画布中直接对话生图、批量排布与调用本地 Agent</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/video-workbench.png" alt="视频创作台" />
+      <br />
+      <sub><b>视频创作台</b> · 镜头运动提示词、参考图驱动与多清晰度视频生成</sub>
+    </td>
+  </tr>
 </table>
 
 ### 整体架构
