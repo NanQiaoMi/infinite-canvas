@@ -1,0 +1,30 @@
+# 服务端模式：构建网页与 CLI，运行时只保留生产依赖和数据目录。
+FROM node:24-bookworm-slim AS build
+
+RUN npm install --global pnpm@12.6.0
+
+WORKDIR /app
+COPY . .
+RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile --store-dir=/pnpm/store
+RUN pnpm --filter @infinite-canvas/web build
+RUN pnpm --filter @basketikun/infinite-canvas build
+RUN pnpm --filter @basketikun/infinite-canvas deploy --prod /out
+
+FROM node:24-bookworm-slim
+
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3000 \
+    DATA_DIR=/data \
+    WEB_DIST_DIR=/app/web
+
+WORKDIR /app
+COPY --from=build /out /app
+COPY --from=build /app/apps/web/dist /app/web
+
+RUN mkdir -p /data && chown -R node:node /data /app
+USER node
+VOLUME ["/data"]
+EXPOSE 3000
+
+CMD ["node", "dist/index.js", "hosted"]

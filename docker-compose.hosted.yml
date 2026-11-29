@@ -1,0 +1,33 @@
+services:
+  hosted:
+    build:
+      context: .
+      dockerfile: Dockerfile.hosted
+    image: infinite-canvas-hosted:local
+    container_name: infinite-canvas-hosted
+    ports:
+      - "3000:3000"
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      QUOTA_TIMEZONE: ${QUOTA_TIMEZONE:-Asia/Shanghai}
+      QUOTA_IMAGE_DAILY: ${QUOTA_IMAGE_DAILY:-100}
+      QUOTA_IMAGE_WEEKLY: ${QUOTA_IMAGE_WEEKLY:-700}
+      QUOTA_IP_IMAGE_DAILY: ${QUOTA_IP_IMAGE_DAILY:-0}
+      QUOTA_IP_IMAGE_WEEKLY: ${QUOTA_IP_IMAGE_WEEKLY:-0}
+      QUOTA_TEXT_DAILY: ${QUOTA_TEXT_DAILY:-0}
+      QUOTA_TEXT_WEEKLY: ${QUOTA_TEXT_WEEKLY:-0}
+      QUOTA_ADMIN_EXEMPT: ${QUOTA_ADMIN_EXEMPT:-1}
+      QUOTA_REFUND_ON_FAILURE: ${QUOTA_REFUND_ON_FAILURE:-1}
+      RELAY_TIMEOUT_MS: ${RELAY_TIMEOUT_MS:-600000}
+      RELAY_MAX_BODY_MB: ${RELAY_MAX_BODY_MB:-128}
+      ANALYTICS_GA4_ID: ${ANALYTICS_GA4_ID:-}
+      ANALYTICS_BAIDU_ID: ${ANALYTICS_BAIDU_ID:-}
+    volumes:
+      - canvas-hosted-data:/data
+    restart: unless-stopped
+
+volumes:
+  canvas-hosted-data:

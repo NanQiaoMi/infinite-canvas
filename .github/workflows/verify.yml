@@ -1,0 +1,47 @@
+name: Verify
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck shared and model-runtime
+        run: |
+          pnpm exec tsc -p packages/shared/tsconfig.json --noEmit
+          pnpm exec tsc -p packages/model-runtime/tsconfig.json --noEmit
+
+      - name: Server tests
+        run: pnpm --filter @infinite-canvas/server test
+
+      - name: Workbench hosted and generation tests
+        run: pnpm --filter @infinite-canvas/workbench exec node --import tsx --test tests/hosted-image-tasks.test.ts tests/generation-tools.test.ts tests/call-scripts.test.ts
+
+      - name: Build web
+        run: pnpm build:web
+
+      - name: Build CLI
+        run: pnpm build:cli

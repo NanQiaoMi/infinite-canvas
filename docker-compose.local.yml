@@ -1,17 +1,9 @@
 services:
   app:
-    image: infinite-canvas:server
+    image: infinite-canvas:local
     build:
       context: .
-      dockerfile: Dockerfile.server
-    container_name: infinite-canvas
+      dockerfile: Dockerfile
     ports:
-      - "3002:3000"
+      - "3000:3000"
     restart: unless-stopped
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      TZ: Asia/Shanghai
-    volumes:
-      - ./data:/app/data

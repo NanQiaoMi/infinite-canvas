@@ -1,0 +1,115 @@
+---
+title: 服务端模式部署
+description: 由一台服务器托管渠道、额度与中转，访客打开网页即可使用
+---
+
+# 服务端模式部署
+
+服务端模式把渠道密钥、额度与外部请求都放在服务器上，访客只打开网页，不需要填写任何 API Key。网页仍在浏览器里保存画布与素材，服务器只负责模型调用、访客识别、额度和 `/admin` 管理后台。
+
+它与本地模式是两套入口：本地模式继续使用 `infinite-canvas serve`，只监听 `127.0.0.1`；服务端模式使用 `infinite-canvas hosted`，默认监听 `0.0.0.0`。
+
+## 快速开始（Docker）
+
+```bash
+cp .env.hosted.example .env.hosted
+# 按需填写 SESSION_SECRET 与 ADMIN_PASSWORD
+docker compose --env-file .env.hosted -f docker-compose.hosted.yml up -d --build
+```
+
+打开 `http://localhost:3000` 是画布，`http://localhost:3000/admin` 是管理后台。首次启动如果没有设置 `ADMIN_PASSWORD`，初始密码只会打印在容器日志中一次：
+
+```bash
+docker compose -f docker-compose.hosted.yml logs hosted
+```
+
+数据保存在 `canvas-hosted-data` 卷的 `/data` 目录。升级时重新构建镜像即可，数据与已保存的管理员密码不会丢失。
+
+## 不用 Docker
+
+```bash
+pnpm install
+pnpm build:web
+pnpm build:cli
+node apps/cli/dist/index.js hosted \
+  --data-dir ~/.infinite-canvas/hosted \
+  --web-dir apps/web/dist \
+  --host 0.0.0.0 \
+  --port 3000
+```
+
+`hosted` 命令同样支持 `--open` 自动打开管理后台。数据目录里保存渠道密文、管理员密码哈希、访客记录、额度账本与 `session.secret`。
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `SESSION_SECRET` | 自动生成 | 会话 Cookie 与渠道密钥加密的根密钥。留空时首次启动生成并写入数据目录；多实例部署必须显式设置为同一值。 |
+| `ADMIN_USERNAME` | `admin` | 管理员用户名，只在首次初始化时写入。 |
+| `ADMIN_PASSWORD` | 随机生成 | 初始管理员密码，只在首次初始化时使用；忘记密码时可重新设置管理员密码。 |
+| `HOST` / `PORT` | `0.0.0.0` / `3000` | 监听地址与端口。 |
+| `DATA_DIR` | `~/.infinite-canvas/hosted` | 数据目录。Docker 镜像固定为 `/data`。 |
+| `WEB_DIST_DIR` | `apps/web/dist` | 构建后的网页目录。Docker 镜像固定为 `/app/web`。 |
+| `TRUST_PROXY` | `0` | 部署在可信反向代理后时设为 `1`，才会读取 `X-Forwarded-For`。 |
+| `QUOTA_TIMEZONE` | 系统时区 | 额度日/周窗口使用的 IANA 时区。 |
+| `QUOTA_IMAGE_DAILY` | `100` | 每位访客每日图片额度，`0` 为不限额。 |
+| `QUOTA_IMAGE_WEEKLY` | `700` | 每位访客每周图片额度。 |
+| `QUOTA_IP_IMAGE_DAILY` | `0` | 单个 IP 每日图片额度。 |
+| `QUOTA_IP_IMAGE_WEEKLY` | `0` | 单个 IP 每周图片额度。 |
+| `QUOTA_TEXT_DAILY` / `QUOTA_TEXT_WEEKLY` | `0` | 文本额度，默认不限。 |
+| `QUOTA_ADMIN_EXEMPT` | `1` | 管理员请求不扣额度。 |
+| `QUOTA_REFUND_ON_FAILURE` | `1` | 上游失败时退回已预留额度。 |
+| `RELAY_TIMEOUT_MS` | `600000` | 中转请求超时。 |
+| `RELAY_MAX_BODY_MB` | `128` | 中转请求体上限。 |
+| `ANALYTICS_GA4_ID` / `ANALYTICS_BAIDU_ID` | 空 | 可选的页面统计。 |
+
+这些值也可以在管理后台的「额度策略」和「站点设置」中修改，后台保存的值优先于环境变量。
+
+## 管理后台
+
+`/admin` 是独立的 React 入口，不启动画布存储与插件运行时，使用同源 HttpOnly Cookie 登录。
+
+- **概览**：版本、运行时长、渠道配置情况、今日/本周请求与访客数。
+- **用量统计**：按天拆分图片、文本、视频、音频的请求次数与计费单位，并列出最近请求。
+- **访客管理**：按指纹、IP 或 UA 搜索，查看额度、IP 记录与最近请求；可封禁访客或重置今日/本周额度。
+- **渠道与模型**：维护渠道地址、分组密钥和模型，密钥加密保存，接口只返回 `hasApiKey`；支持从上游拉取模型列表。
+- **额度策略**：时区、每个用途的每日/每周与单 IP 限额、管理员豁免、失败退款。
+- **站点设置**：公告、是否允许访客切换模型、各用途默认模型、用量记录保留天数，以及修改管理员密码。
+
+## 计费与访客识别
+
+访客首次打开页面时由服务端签发 `ic_client` Cookie，并尽量读取浏览器指纹；同一指纹会复用同一位访客。额度在请求开始时预留，结束后结算，失败请求按策略退还。
+
+每次中转响应都会带上 `x-quota-<用途>-daily-used`、`x-quota-<用途>-daily-limit` 等响应头，页面上的额度指示器直接读取这些值。管理员登录后的请求默认不扣额度。
+
+## 上游兼容性
+
+服务端模式按 fork 使用的 ChatGPT2API `/api/image-tasks` 异步协议适配图片请求：
+
+- `/v1/images/generations`、`/v1/images/edits` 会被转换成上游的异步图片任务；
+- `/v1/tasks/:id`、`/v1/queue/status`、`/v1/models`、`/health`、`/api/model-catalog` 由兼容层补齐；
+- 文本请求原样透传到上游，不受影响。
+
+因此普通 OpenAI 兼容图片渠道目前不能直接用于服务端模式，需要上游提供上述异步任务协议。图片生成任务会保存上游任务 ID，刷新页面或重新打开画布后会继续查询，不会因为刷新丢掉整批结果。
+
+## 反向代理与 HTTPS
+
+建议在服务前放 Nginx / Caddy 并启用 HTTPS。注意：
+
+- 把 `TRUST_PROXY=1`，只让可信代理访问服务端口；
+- 保留 `X-Forwarded-For`、`X-Forwarded-Proto`，Cookie 才会按 HTTPS 设置 `Secure`；
+- 中转可能传输较大的请求体，代理的 `client_max_body_size` 不要低于 `RELAY_MAX_BODY_MB`；
+- 图片任务采用轮询，代理不要缓存 `/api/` 响应。
+
+## 数据与备份
+
+数据目录中的 `private/` 保存私有配置，`session.secret` 保存根密钥。备份时整个数据目录一起备份；只迁移数据目录即可换机器，但多实例部署必须共用同一个 `SESSION_SECRET`，并且只运行一个写入实例。
+
+重置额度、封禁访客、保存渠道与修改密码都会写入审计日志，可在数据目录中查看；用量记录与审计按「站点设置」中的保留天数自动清理。
+
+## 安全提醒
+
+- 不要把数据目录暴露为静态目录，也不要提交到 Git。
+- 首次登录后立即修改管理员密码；`ADMIN_PASSWORD` 只在首次初始化时生效。
+- 渠道密钥只在服务端解密，任何管理接口都不会返回明文。
+- 对外提供服务前先确认上游协议与额度策略，避免额度被单个访客耗尽。
