@@ -65,6 +65,11 @@
   - 站点设置关闭「允许访客切换模型」后，模型选择器变为只读文案，请求使用默认模型
   - 部署：新增多阶段 `Dockerfile.hosted`（pnpm deploy、非 root、`/data` 卷）、`docker-compose.hosted.yml`、`.env.hosted.example`、`apps/docs/.../development/hosted-mode.mdx` 与 `.github/workflows/verify.yml`
   - 限制：只有 `openai-image` 脚本 + http(s) 渠道走可恢复的直连任务；其它调用方式刷新后会标记为 `interrupted` 并提示重新生成
+- [x] 第七批：创作页高频补齐（2026-11-30）
+  - 生成前提示词优化：图片模式且没有参考图时，点「生成」先用当前文本模型改写提示词，弹窗展示原文与可编辑结果；确认后按优化结果生成，也可选择原文或取消；优化失败自动按原文生成，优化期间可点按钮中断
+  - 生成记录「复用」同时恢复模型与生成参数，「重新生成」使用记录里的参数覆盖当前设置；图片记录恢复清晰度/尺寸/张数，视频记录恢复分辨率/尺寸/秒数/音频与水印开关，音频记录恢复音色/格式/语速，旧记录缺少 `config` 时退回展示字段
+  - 参考图缩略图增加顺序编号与左右移动按钮，顺序决定 `@图片N` 编号与传给模型的参考图次序
+  - 新增 `lib/prompt-optimize.ts`、`lib/reference-order.ts`、`services/api/prompt-optimize.ts`、`components/prompt-optimize-dialog.tsx`
 
 ## 第六批验证（2026-11-30）
 
@@ -81,6 +86,15 @@
 - 冒烟：浏览器登录 `/admin`，验证用量统计、访客列表/详情/封禁、站点设置保存与 bootstrap 回读；关闭模型切换后创作页显示「使用站点默认模型」；mock 上游提交图片任务，任务运行中刷新页面后继续轮询并展示恢复结果
 - 未执行：Docker 镜像实际构建（仅本地验证 `pnpm --filter @basketikun/infinite-canvas deploy --prod` 产物完整）；GitHub Actions 需推送后由远端执行
 - 基线问题不变：`workbench` 397/401、`lint:boundaries` 6 个 `shared` 依赖违规、`server/src/server/models.ts` 等既有类型错误
+
+## 第七批验证（2026-11-30）
+
+- 通过：`workbench` 新增单测 13/13（提示词清理、参考图排序、记录参数恢复）；完整 `workbench` 414/418，4 个失败仍为既有插件构建产物问题
+- 通过：`pnpm build:web`；`lint:boundaries` 仍为既有 6 个 `shared` 依赖违规
+- 类型检查：`workbench` 仍有既有错误；本批新增/修改文件在 `tsc -p packages/workbench/tsconfig.json --noEmit` 中无错误
+- 冒烟（浏览器 + 本地 mock 文本/图片上游）：优化请求携带系统提示词与原文；编辑优化结果后生成使用编辑内容；使用原文生成原文；取消不发请求；带参考图跳过优化；优化上游 500 时回落原文；优化中可中断且不生成
+- 冒烟：参考图后移后缩略图顺序与 `@图片` 编号同步变化；「复用」把当前 4 张/2:3/高恢复为记录里的 1 张/1:1/自动；「重新生成」在同样设置下按记录参数只发 1 张 1024×1024 请求
+- 未执行：`pnpm build:cli`（本批未触及 CLI）；`apps/docs types:check`（未改文档）
 
 ## 验证基线（2026-11-29，upstream a848b46）
 

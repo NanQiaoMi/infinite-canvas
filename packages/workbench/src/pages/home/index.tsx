@@ -25,6 +25,7 @@ import { ALL_PROMPTS_OPTION, type Prompt } from "@workbench/services/api/prompts
 import { savePromptAssets } from "@workbench/services/prompt-assets";
 import { stageCreateDraft } from "@workbench/services/create/draft";
 import { greeting } from "@workbench/lib/greeting";
+import { moveReference } from "@workbench/lib/reference-order";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
 import { useConfigStore, useEffectiveConfig } from "@workbench/stores/use-config-store";
 import type { CreateMode } from "@workbench/services/create/logs";
@@ -132,11 +133,13 @@ export default function HomePage() {
                     onPromptChange={setPrompt}
                     references={references}
                     running={preparing}
+                    optimizing={false}
                     config={config}
                     updateConfig={updateConfig}
                     onGenerate={() => void startCreate()}
                     onAddFiles={(files) => void addReferenceFiles(files, pageAbort())}
                     onRemoveReference={(id) => setReferences((items) => items.filter((item) => item.id !== id))}
+                    onMoveReference={(id, offset) => setReferences((items) => moveReference(items, id, offset))}
                     onPreviewReference={(item, items = references) => {
                         const list = items.length ? items : [item];
                         const index = Math.max(0, list.findIndex((reference) => reference.id === item.id));

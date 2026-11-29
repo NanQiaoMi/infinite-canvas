@@ -28,13 +28,17 @@ import { nanoid } from "nanoid";
 import { takeCreateDraft } from "@workbench/services/create/draft";
 import type { ReferenceImage } from "@workbench/types/image";
 import { greeting } from "@workbench/lib/greeting";
-import { createSessionId, createSessions, mergeSessions, sessionIdOf, sessionLogs, type AudioLog, type CreateKind, type CreateLog, type CreateMode, type ImageLog, type VideoLog } from "@workbench/services/create/logs";
+import type { PromptOptimization } from "@workbench/lib/prompt-optimize";
+import { moveReference } from "@workbench/lib/reference-order";
+import { createSessionId, createSessions, mergeSessions, restoreLogConfig, sessionIdOf, sessionLogs, type AudioLog, type CreateKind, type CreateLog, type CreateMode, type ImageLog, type VideoLog } from "@workbench/services/create/logs";
+import { requestPromptOptimization } from "@workbench/services/api/prompt-optimize";
 import { agentSession, type CreateAgentItem } from "@workbench/services/create/agent-logs";
 import { useCreateAgent } from "./use-create-agent";
 import { CreateAgentConversation } from "./components/create-agent-conversation";
 import { CreateComposer } from "./components/create-composer";
 import { CreateEntry, type CreateEntryActions } from "./components/create-entry";
 import { CreateHistory } from "./components/create-history";
+import { PromptOptimizeDialog } from "./components/prompt-optimize-dialog";
 
 const PRESET_PROMPTS = [
     "画一张赛博朋克城市夜景海报，霓虹灯与雨后街道",
@@ -63,6 +67,8 @@ export default function CreatePage() {
     const [promptDialogOpen, setPromptDialogOpen] = useState(false);
     const [assetPickerOpen, setAssetPickerOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [optimizing, setOptimizing] = useState(false);
+    const [optimization, setOptimization] = useState<PromptOptimization | null>(null);
     const feed = useRef<HTMLDivElement>(null);
     const touched = useRef(false);
     const pageSignal = useRef(new AbortController());
@@ -80,6 +86,13 @@ export default function CreatePage() {
         if (isRuntimeOptionKey(key)) setRuntimeOptions((current) => ({ ...current, [key]: value }));
         else updateConfig(key, value);
     }, [updateConfig]);
+    /** 把记录里的生成参数写回当前配置，运行时参数保持只影响本页。 */
+    const applyConfigPatch = useCallback((patch: Partial<AiConfig>) => {
+        for (const key of Object.keys(patch) as Array<Exclude<keyof AiConfig, "channels">>) {
+            const value = patch[key];
+            if (value !== undefined) updateCreateConfig(key, value as AiConfig[typeof key]);
+        }
+    }, [updateCreateConfig]);
     const generation = useCreateGeneration({ upsert, update, remove }, pageSignal, generationConfig);
     const agent = useCreateAgent({ config: generationConfig, openConfigDialog });
     const agentThread = agent.threads.find((thread) => thread.id === activeSessionId);
@@ -185,6 +198,7 @@ export default function CreatePage() {
     useEffect(() => {
         if (!sessionParam || !loaded || !agent.ready || sessionParam === activeSessionId) return;
         touched.current = true;
+        optimizationAbort.current?.abort();
         preview?.close();
         setActiveSessionId(sessionParam);
         applySessionMode(sessionParam);
@@ -265,8 +279,40 @@ export default function CreatePage() {
         setReferences([]);
     };
 
-    const generate = () => {
-        if (!prompt || running) return;
+    const applyingOptimization = useRef(false);
+    const optimizationAbort = useRef<AbortController | null>(null);
+
+    const cancelOptimization = () => optimizationAbort.current?.abort();
+
+    /** 手动文生图先优化提示词，确认后才真正生成；Agent 与带参考图的请求直接使用原文。 */
+    const optimizeThenGenerate = async (text: string) => {
+        const controller = new AbortController();
+        optimizationAbort.current = controller;
+        const signal = AbortSignal.any([pageAbort(), controller.signal]);
+        setOptimizing(true);
+        let pending = true;
+        try {
+            const optimized = await requestPromptOptimization(text, { signal });
+            if (optimized && optimized !== text) {
+                setOptimization({ original: text, optimized });
+                pending = false;
+            }
+        } catch (error) {
+            // 用户取消优化时不提示失败，也不自动按原文生成。
+            if (controller.signal.aborted) return;
+            if (!pageAbort().aborted) {
+                console.warn("[create] prompt optimize", error);
+                toast.warning("提示词优化失败，已按原文生成。", workbenchMessageOptions.warning);
+            }
+        } finally {
+            optimizationAbort.current = null;
+            if (!pageAbort().aborted) setOptimizing(false);
+        }
+        if (pending && !pageAbort().aborted) await runGeneration("image", text, clearComposer);
+    };
+
+    const generate = (options?: { skipOptimize?: boolean }) => {
+        if (optimizing || optimization || !prompt || running) return;
         if (type === "agent") {
             touched.current = true;
             const text = prompt;
@@ -275,7 +321,36 @@ export default function CreatePage() {
             void agent.send(activeSessionId, text, { references: sent });
             return;
         }
+        if (type === "image" && !references.length && !options?.skipOptimize && effectiveConfig.textModel) {
+            void optimizeThenGenerate(prompt);
+            return;
+        }
         void runGeneration(type, prompt, clearComposer);
+    };
+
+    const useOptimizedPrompt = async (text: string) => {
+        if (!optimization || applyingOptimization.current) return;
+        applyingOptimization.current = true;
+        const approved = text.trim() || optimization.original;
+        setOptimization(null);
+        setPrompt(approved);
+        try {
+            await runGeneration("image", approved, clearComposer);
+        } finally {
+            applyingOptimization.current = false;
+        }
+    };
+
+    const useOriginalPrompt = async () => {
+        if (!optimization || applyingOptimization.current) return;
+        applyingOptimization.current = true;
+        const original = optimization.original;
+        setOptimization(null);
+        try {
+            await runGeneration("image", original, clearComposer);
+        } finally {
+            applyingOptimization.current = false;
+        }
     };
 
     const autoRun = useRef(false);
@@ -285,7 +360,7 @@ export default function CreatePage() {
         const next = new URLSearchParams(searchParams);
         next.delete("run");
         setSearchParams(next, { replace: true });
-        generate();
+        generate({ skipOptimize: true });
         // 首页发送后直接提交，只执行一次。
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [runParam, loaded, agent.ready, prompt, referenceFilesReady]);
@@ -367,6 +442,7 @@ export default function CreatePage() {
     const reuse = async (log: CreateLog) => {
         setType(log.kind);
         setPrompt(log.prompt);
+        applyConfigPatch(restoreLogConfig(log));
         await acceptReferences(log.references, pageAbort(), "replace");
     };
 
@@ -375,13 +451,16 @@ export default function CreatePage() {
         touched.current = true;
         setType(log.kind);
         setPrompt(log.prompt);
-        if (log.kind === "image") await generation.generateImage({ prompt: log.prompt, sessionId: activeSessionId, references: log.references });
-        else if (log.kind === "video") await generation.generateVideo({ prompt: log.prompt, sessionId: activeSessionId, references: log.references });
-        else await generation.generateAudio({ prompt: log.prompt, sessionId: activeSessionId, references: [] });
+        const overrides = restoreLogConfig(log);
+        if (log.kind === "image") await generation.generateImage({ prompt: log.prompt, sessionId: activeSessionId, references: log.references, overrides });
+        else if (log.kind === "video") await generation.generateVideo({ prompt: log.prompt, sessionId: activeSessionId, references: log.references, overrides });
+        else await generation.generateAudio({ prompt: log.prompt, sessionId: activeSessionId, references: [], overrides });
     };
 
     const createSession = () => {
         touched.current = true;
+        optimizationAbort.current?.abort();
+        setOptimization(null);
         preview?.close();
         const id = createSessionId();
         setActiveSessionId(id);
@@ -392,6 +471,8 @@ export default function CreatePage() {
 
     const openSession = (id: string) => {
         touched.current = true;
+        optimizationAbort.current?.abort();
+        setOptimization(null);
         preview?.close();
         setActiveSessionId(id);
         applySessionMode(id);
@@ -448,11 +529,13 @@ export default function CreatePage() {
         onPromptChange: setPrompt,
         references,
         running,
+        optimizing,
         config: generationConfig,
         updateConfig: updateCreateConfig,
         onGenerate: generate,
         onAddFiles: (files: File[]) => void addReferenceFiles(files, pageAbort()),
         onRemoveReference: (id: string) => setReferences((items) => items.filter((item) => item.id !== id)),
+        onMoveReference: (id: string, offset: number) => setReferences((items) => moveReference(items, id, offset)),
         onPreviewReference: (item: ReferenceImage, items: ReferenceImage[] = references) => {
             const list = items.length ? items : [item];
             const index = Math.max(0, list.findIndex((reference) => reference.id === item.id));
@@ -468,7 +551,7 @@ export default function CreatePage() {
         onOpenPrompts: () => setPromptDialogOpen(true),
         onOpenAssets: () => setAssetPickerOpen(true),
         openConfigDialog,
-        onStop: agentRunning ? agent.stop : undefined,
+        onStop: optimizing ? cancelOptimization : agentRunning ? agent.stop : undefined,
     };
     const composer = <CreateComposer {...composerProps} />;
 
@@ -513,6 +596,7 @@ export default function CreatePage() {
                 <CreateHistory sessions={sessions} activeId={activeSessionId} onSelect={(id) => { openSession(id); setHistoryOpen(false); }} onCreate={() => { createSession(); setHistoryOpen(false); }} onDelete={(id) => void deleteSession(id)} className="border-r-0 p-0" />
             </GenerationWorkspaceSheet>
             <PromptSelectDialog open={promptDialogOpen} onOpenChange={setPromptDialogOpen} onSelect={setPrompt} />
+            <PromptOptimizeDialog value={optimization} onCancel={() => setOptimization(null)} onUseOriginal={() => void useOriginalPrompt()} onUseOptimized={(text) => void useOptimizedPrompt(text)} />
             <AssetPickerModal open={assetPickerOpen} parentSignal={pageSignal.current.signal} onInsert={insertPickedAsset} onClose={() => setAssetPickerOpen(false)} />
             {preview ? <ImagePreviewGroup items={preview.items} current={preview.index} open onChange={preview.select} onOpenChange={(open) => { if (!open) preview.close(); }} /> : null}
         </main>

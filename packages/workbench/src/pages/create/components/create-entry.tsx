@@ -52,7 +52,7 @@ export function CreateEntry({ log, actions, hidePrompt = false }: { log: CreateL
                 <div className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap text-[11px] text-muted-foreground">
                     {entrySummary(log).map((value) => <span key={value} className="truncate">{value}</span>)}
                 </div>
-                <Button variant="ghost" size="xs" className="shrink-0" onClick={() => actions.onReuse(log)}><RotateCcw data-icon="inline-start" />复用提示词</Button>
+                <Button variant="ghost" size="xs" className="shrink-0" onClick={() => actions.onReuse(log)}><RotateCcw data-icon="inline-start" />复用</Button>
             </div>
             <CreateEntryResults log={log} actions={actions} />
         </article>

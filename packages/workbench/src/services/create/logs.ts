@@ -165,6 +165,47 @@ export function buildAudioLog(prompt: string, model: string, config: AiConfig, s
     };
 }
 
+/** 从生成记录恢复当时的生成参数；旧记录缺少 config 时退回记录顶部的展示字段。 */
+export function restoreLogConfig(log: CreateLog): Partial<AiConfig> {
+    if (log.kind === "image") {
+        const config = log.config ?? ({} as ImageLogConfig);
+        const model = config.imageModel || config.model || log.model;
+        const quality = config.quality || log.quality;
+        const size = config.size || log.size;
+        const count = config.count || String(log.imageCount || log.slots.length || 1);
+        return {
+            ...(model ? { imageModel: model } : {}),
+            ...(quality ? { quality } : {}),
+            ...(size ? { size } : {}),
+            ...(count ? { count } : {}),
+        };
+    }
+    if (log.kind === "video") {
+        const config = log.config ?? ({} as VideoLogConfig);
+        const model = config.videoModel || config.model || log.model;
+        const size = config.size || log.size;
+        const vquality = config.vquality || log.resolution;
+        const videoSeconds = config.videoSeconds || log.seconds;
+        return {
+            ...(model ? { videoModel: model } : {}),
+            ...(size ? { videoSize: size } : {}),
+            ...(vquality ? { vquality } : {}),
+            ...(videoSeconds ? { videoSeconds } : {}),
+            ...(config.videoGenerateAudio !== undefined ? { videoGenerateAudio: config.videoGenerateAudio } : {}),
+            ...(config.videoWatermark !== undefined ? { videoWatermark: config.videoWatermark } : {}),
+            ...(config.videoMode ? { videoMode: config.videoMode } : {}),
+        };
+    }
+    const config = log.config ?? ({} as AudioLogConfig);
+    const model = config.audioModel || config.model || log.model;
+    return {
+        ...(model ? { audioModel: model } : {}),
+        ...(config.audioVoice ? { audioVoice: normalizeAudioVoiceValue(config.audioVoice) } : {}),
+        ...(config.audioFormat ? { audioFormat: normalizeAudioFormatValue(config.audioFormat) } : {}),
+        ...(config.audioSpeed ? { audioSpeed: normalizeAudioSpeedValue(config.audioSpeed) } : {}),
+    };
+}
+
 /** 记录里只保留可跨设备保存的媒体引用。 */
 export function serializeLog(log: CreateLog): CreateLog {
     if (log.kind === "audio") return { ...log, audio: log.audio?.storageKey ? { ...log.audio, url: undefined } : log.audio };

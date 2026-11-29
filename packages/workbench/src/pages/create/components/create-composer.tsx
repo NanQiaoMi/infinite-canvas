@@ -1,4 +1,4 @@
-import { BookOpen, FolderPlus, LoaderCircle, Plus, Send, SlidersHorizontal, Square, X } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, FolderPlus, LoaderCircle, Plus, Send, SlidersHorizontal, Square, X } from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
@@ -24,18 +24,20 @@ const createTypes = [["agent", "Agent 模式", "Agent"], ["image", "图片创作
 
 type UpdateAiConfig = <K extends Exclude<keyof AiConfig, "channels">>(key: K, value: AiConfig[K]) => unknown;
 
-export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, references, running, config, updateConfig, onGenerate, onAddFiles, onRemoveReference, onPreviewReference, onOpenPrompts, onOpenAssets, openConfigDialog, onStop, inline = false }: {
+export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, references, running, optimizing, config, updateConfig, onGenerate, onAddFiles, onRemoveReference, onMoveReference, onPreviewReference, onOpenPrompts, onOpenAssets, openConfigDialog, onStop, inline = false }: {
     type: CreateMode;
     onTypeChange: (type: CreateMode) => void;
     prompt: string;
     onPromptChange: (prompt: string) => void;
     references: ReferenceImage[];
     running: boolean;
+    optimizing: boolean;
     config: AiConfig;
     updateConfig: UpdateAiConfig;
     onGenerate: () => void;
     onAddFiles: (files: File[]) => void;
     onRemoveReference: (id: string) => void;
+    onMoveReference: (id: string, offset: number) => void;
     onPreviewReference: (reference: ReferenceImage, references?: ReferenceImage[]) => void;
     onOpenPrompts: () => void;
     onOpenAssets: () => void;
@@ -47,7 +49,10 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
     // 输入框会在空白页和底部之间换位，按实例区分滑动指示条，避免跨位置飞入。
     const typeIndicatorId = useId();
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
-    const disabled = !prompt || running;
+    const busy = running || optimizing;
+    // 优化和 Agent 运行中允许中断；普通生成没有可用的停止入口，保持按钮禁用。
+    const stoppable = Boolean(onStop) && busy;
+    const disabled = stoppable ? false : !prompt || busy;
     const summary = type === "agent" ? "" : type === "image"
         ? `${imageSizeLabel(config.size).replace(/^(\d+)k/i, "$1K")} · ${Math.max(1, Math.min(10, Number(config.count) || 1))} 张`
         : type === "video"
@@ -83,10 +88,21 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
                                                 ? <ImageThumbnail storageKey={item.storageKey} alt={item.name} className="size-full" />
                                                 : item.url || item.dataUrl ? <img src={item.url || item.dataUrl} alt={item.name} className="size-full object-cover" /> : null}
                                         </button>
+                                        <span className="pointer-events-none absolute left-1 top-1 rounded bg-background/85 px-1 text-[10px] font-medium tabular-nums text-foreground shadow-sm">{index + 1}</span>
                                         <button type="button" className="absolute right-1 top-1 rounded-full bg-background/90 p-1 text-foreground opacity-0 shadow-sm transition group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onRemoveReference(item.id)}>
                                             <X className="size-3" />
                                             <span className="sr-only">移除参考图</span>
                                         </button>
+                                        {references.length > 1 ? (
+                                            <div className="absolute inset-x-0.5 bottom-0.5 flex justify-between">
+                                                <button type="button" className="grid size-5 place-items-center rounded-full bg-background/90 text-foreground shadow-sm transition disabled:opacity-35" aria-label={`前移参考图 ${index + 1}`} disabled={index === 0} onClick={() => onMoveReference(item.id, -1)}>
+                                                    <ChevronLeft className="size-3" />
+                                                </button>
+                                                <button type="button" className="grid size-5 place-items-center rounded-full bg-background/90 text-foreground shadow-sm transition disabled:opacity-35" aria-label={`后移参考图 ${index + 1}`} disabled={index === references.length - 1} onClick={() => onMoveReference(item.id, 1)}>
+                                                    <ChevronRight className="size-3" />
+                                                </button>
+                                            </div>
+                                        ) : null}
                                     </div>
                                 </TooltipTrigger>
                                 <TooltipContent side="top" sideOffset={8} className="border-0 bg-transparent p-0 text-inherit shadow-none [&>svg]:hidden">
@@ -159,9 +175,9 @@ export function CreateComposer({ type, onTypeChange, prompt, onPromptChange, ref
                         <ComposerTool label="提示词库" icon={<BookOpen className="size-4" />} onClick={onOpenPrompts} />
                         <ComposerTool label="我的资产" icon={<FolderPlus className="size-4" />} onClick={onOpenAssets} />
                     </TooltipProvider>
-                    <Button type="button" size="icon" className="ml-auto shrink-0 rounded-full" disabled={running ? !onStop : disabled} aria-busy={running} onClick={running && onStop ? onStop : onGenerate}>
-                        {running && onStop ? <Square className="size-4 fill-current" /> : running ? <LoaderCircle className="animate-spin" /> : <Send />}
-                        <span className="sr-only">{running && onStop ? "停止" : "生成"}</span>
+                    <Button type="button" size="icon" className="ml-auto shrink-0 rounded-full" disabled={disabled} aria-busy={busy} onClick={stoppable ? onStop : onGenerate}>
+                        {stoppable ? <Square className="size-4 fill-current" /> : optimizing ? <LoaderCircle className="animate-spin" /> : running ? <LoaderCircle className="animate-spin" /> : <Send />}
+                        <span className="sr-only">{optimizing ? (stoppable ? "取消优化" : "优化中") : running ? (stoppable ? "停止" : "生成中") : "生成"}</span>
                     </Button>
                 </div>
             </div>
