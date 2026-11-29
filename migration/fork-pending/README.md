@@ -27,7 +27,11 @@
   - `lib/conversation-agent/canvas-tools.ts`：8 个 `canvas_*` 工具改为适配 1.0 的 `canvasContext.applyOps`（异步提交），并同步刷新 store 快照
   - `tests/canvas-agent-tools.test.ts`：13 个用例，含布局规划与 8 个工具
   - `tools.ts` 中 `generate_image`/`edit_image`/`apply_prompt` 的分发逻辑留到第三批
-- [ ] 第三批：生图/改图与 `apply_prompt` 适配
+- [x] 第三批：生图/改图与 `apply_prompt` 适配（2026-11-29）
+  - `lib/conversation-agent/tools.ts`：`generate_image`/`edit_image` 接入 1.0 的 `requestGeneration`/`requestEdit` + `uploadImage`，保留重试与模型降级
+  - `apply_prompt` 更新配置后通过可注册的 opener 打开 1.0 创作页（`/create?prompt=...&type=...&run=...`）
+  - GIF 动图暂不支持（1.0 模型运行时没有输出参数）：工具返回明确错误，系统提示词同步说明；待第六批服务端模式恢复
+  - `tests/generation-tools.test.ts`：10 个用例
 - [ ] 第四批：会话/任务状态与 localforage 数据迁移
 - [ ] 第五批：画布对话面板 UI（并入画布 Agent 面板）
 - [ ] 第六批：服务端模式重写（Express/FsStorage）

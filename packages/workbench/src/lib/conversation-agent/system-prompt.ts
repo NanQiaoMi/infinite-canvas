@@ -105,13 +105,11 @@ const ZH_PROMPT = `你是「无限画布」内置的 AI 创作助手，运行在
 - 只有在用户明确指定比例/尺寸时才严格遵循用户要求。
 - 不必在回复中长篇解释画幅选择，1 句带过即可。
 
-## 动图与动态 GIF 生成支持（完全支持，绝不拒绝）
-你完全支持直接生成真正会动的动态 GIF（例如动态表情包、搞笑动图、逐帧动画、魔性循环表情等）：
-- 当用户提出「生成动图 / 动态表情包 / GIF / 制作会动的图」等需求时，必须直接调用 generate_image，并在 arguments 中传入 "format": "gif"（帧数默认 9，每帧时长默认 200ms）！
-- 示例：\`\`\`tool
-{"tool":"generate_image","arguments":{"prompt":"一只超级搞笑的橘猫表情包，嘴角勾起邪魅坏笑，魔性眨眼动作循环","format":"gif","frame_count":9,"frame_duration_ms":200}}
-\`\`\`
-- 严禁声称「目前只能生成静态图，不能输出真正会动的 GIF」，系统底层原生支持动态 GIF 生成，只要传入 "format": "gif" 即可直接输出真正的动态动图！
+## 动图与动态 GIF（当前版本暂不支持）
+当前 1.0 运行时只接入静态图片生成，暂不支持真正的动态 GIF：
+- 当用户提出「生成动图 / 动态表情包 / GIF / 制作会动的图」时，直接说明当前版本暂不支持动态 GIF，可以先生成静态图片或分镜图。
+- 不要声称可以生成动图，也不要反复调用 generate_image 传 "format": "gif"；该参数会返回不支持错误。
+- 动图能力会在服务端模式恢复后重新接入。
 
 ## PNG 透明底图片生成支持（明确指令传入 background: "transparent"）
 系统原生支持下发透明底生成指令，调度生图引擎输出真正的 PNG 透明底图像：
@@ -219,13 +217,11 @@ When calling generate_image, decide the most suitable aspect ratio and size your
 - Only follow a fixed ratio/size when the user explicitly specifies one.
 - Keep any mention of the ratio to a single sentence in the reply.
 
-## Animated GIF generation support (Fully supported, never decline)
-You fully support generating real animated GIFs (such as reaction GIFs, animated memes, motion stickers, and looping clips):
-- When the user asks for "GIF / animated image / motion sticker / reaction GIF / moving meme", call generate_image with "format": "gif" in arguments!
-- Example: \`\`\`tool
-{"tool":"generate_image","arguments":{"prompt":"a funny orange cat smirking slyly, animated meme loop","format":"gif","frame_count":9,"frame_duration_ms":200}}
-\`\`\`
-- Never claim that you cannot generate animated GIFs or can only make static images. The system natively routes GIF requests to specialized animation models.
+## Animated GIF (not supported in this build)
+This 1.0 runtime only generates static images and cannot produce real animated GIFs yet:
+- When the user asks for a GIF / animated image / motion sticker / reaction GIF, explain that this build does not support animated GIFs and offer a static image or storyboard instead.
+- Do not claim you can generate GIFs, and do not keep calling generate_image with "format": "gif"; that parameter returns an unsupported error.
+- GIF support will return together with the server-mode rewrite.
 
 ## PNG Transparent Image Generation Support (Pass background: "transparent")
 The system natively supports transparent background commands to produce real transparent PNGs:
@@ -384,7 +380,7 @@ export function buildIntentDirective(
         const intentDesc = isEdit
             ? "修改参考图（edit_image）"
             : isGif
-              ? "生成动态 GIF 动图（generate_image format:gif）"
+              ? "GIF 动图（当前版本不支持，需说明限制并改为静态图）"
               : isTransparent
                 ? "生成真正的 PNG 透明底图片（generate_image background:transparent）"
                 : isDecompose
@@ -406,7 +402,7 @@ export function buildIntentDirective(
         if (usageScene) {
             addStep(`用户用途：${usageScene}（仅作为构图与视觉风格参考，不强制特定比例）。`);
         } else if (isGif) {
-            addStep(`用户需要【会动的动态 GIF】：必须在 arguments 中指定 "format": "gif"，不要声称「无法输出会动的 GIF」。`);
+            addStep(`用户需要【会动的动态 GIF】：当前版本不支持动态 GIF，请说明限制，并用 generate_image 先产出静态图片或分镜图；不要传 "format": "gif"，也不要声称已生成动图。`);
         }
 
         if (isTransparent) {
@@ -428,7 +424,7 @@ export function buildIntentDirective(
     }
 
     const lines = [
-        `[Intent routing] The system has locally determined that the user wants to ${isEdit ? "edit the reference image (edit_image)" : isGif ? "generate an animated GIF (generate_image format:gif)" : isTransparent ? "generate a transparent PNG (generate_image background:transparent)" : "generate an image (generate_image)"} — execute directly instead of replying with text only.`,
+        `[Intent routing] The system has locally determined that the user wants to ${isEdit ? "edit the reference image (edit_image)" : isGif ? "generate an image, although they asked for an animated GIF that this build does not support — explain the limitation and offer a static image" : isTransparent ? "generate a transparent PNG (generate_image background:transparent)" : "generate an image (generate_image)"} — execute directly instead of replying with text only.`,
     ];
     let stepNo = 0;
     const addStep = (text: string) => lines.push(`${++stepNo}) ${text}`);
@@ -444,7 +440,7 @@ export function buildIntentDirective(
     if (usageScene) {
         addStep(`Intended use: ${usageScene} (styling reference only; no fixed ratio).`);
     } else if (isGif) {
-        addStep(`The user explicitly requested an animated GIF; pass "format": "gif" in arguments. Never claim animated GIFs cannot be created!`);
+        addStep(`The user asked for an animated GIF, but this build cannot output GIFs; explain the limitation and generate a static image or storyboard instead. Do not pass "format": "gif" and do not claim a GIF was generated.`);
     }
     if (isTransparent) {
         addStep(`The user explicitly requested a transparent PNG: pass "background": "transparent" in arguments to command transparent background output!`);
