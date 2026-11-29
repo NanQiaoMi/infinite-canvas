@@ -15,5 +15,3 @@ apps/web/out
 *.log
 .env*
 !.env.example
-
-web/dist

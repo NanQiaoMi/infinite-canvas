@@ -10,6 +10,9 @@
     `packages/server/src/install-mcp.ts`。
   - 无法确定 1.0 落点的旧架构文件（`web/`、`docs/` 下的 fork 新增文件）放在
     `migration/fork-pending/legacy/` 下，保留原始路径。
+  - 依赖旧 `web/` 目录的服务端模式部署文件（`server/`、`Dockerfile.server`、
+    `docker-compose.local*.yml`、`.env.example`）和旧 CI（`.github/workflows/ci.yml`）
+    同样暂存在 `legacy/` 下。
 - 移植时：将文件放回目标路径，并按其 import 补回依赖的 fork 模块（这些模块在
   `feat/conversation-agent` 上仍有完整版本）。
 - 注意：这些文件当前不参与 workspace 构建，因此不影响 1.0 基础工程。
