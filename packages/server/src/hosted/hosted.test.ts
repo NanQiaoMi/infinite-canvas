@@ -117,7 +117,8 @@ test("服务端模式：渠道、访客会话、额度与兼容中转", async (t
     await mkdir(webDirectory, { recursive: true });
     await writeFile(path.join(webDirectory, "index.html"), "<!doctype html><div id=\"root\"></div>");
     const upstream = await startMockUpstream();
-    const server = await startHostedServer({ dataDirectory: directory, webDirectory, host: "127.0.0.1", port: 0, env: { ADMIN_PASSWORD } });
+    // 固定时区，避免 CI（UTC）与本地（Asia/Shanghai）在切换额度时区时得到不同的窗口。
+    const server = await startHostedServer({ dataDirectory: directory, webDirectory, host: "127.0.0.1", port: 0, env: { ADMIN_PASSWORD, QUOTA_TIMEZONE: "Asia/Shanghai" } });
     t.after(async () => {
         await server.close();
         await upstream.close();
