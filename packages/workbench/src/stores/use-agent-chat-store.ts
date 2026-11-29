@@ -10,7 +10,21 @@ import type { ModelMessage } from "ai";
 import type { AgentTokenUsage } from "@workbench/lib/agent/agent-chat-usage";
 
 export type AgentChatImage = { storageKey: string; name: string; width: number; height: number; bytes: number; mimeType: string };
-export type AgentChatItem = { id: string; role: "user" | "assistant" | "tool" | "error" | "notice"; text: string; images?: AgentChatImage[]; toolName?: string; status?: "running" | "done" | "failed"; usage?: AgentTokenUsage; outputTokensPerSecond?: number };
+/**
+ * agentMessage 保存文本协议运行时的完整消息（工具调用/结果、步骤等），
+ * 作为 item 的透传扩展字段随 1.0 的 chat 记录一起持久化；原生 Agent 的 item 不携带它。
+ */
+export type AgentChatItem = {
+    id: string;
+    role: "user" | "assistant" | "tool" | "error" | "notice";
+    text: string;
+    images?: AgentChatImage[];
+    toolName?: string;
+    status?: "running" | "done" | "failed";
+    usage?: AgentTokenUsage;
+    outputTokensPerSecond?: number;
+    agentMessage?: import("@workbench/lib/conversation-agent/types").AgentMessage;
+};
 export type AgentThread = { id: string; projectId: string; title: string; updatedAt: string; items: AgentChatItem[]; messages: ModelMessage[]; contextMessages?: ModelMessage[]; contextTokens?: number };
 type ChatStore = {
     threads: AgentThread[];
