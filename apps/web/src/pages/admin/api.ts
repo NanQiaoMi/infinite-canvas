@@ -1,7 +1,9 @@
 import type { ModelChannel } from "@infinite-canvas/shared/channels";
 import type { HostedCapability, HostedQuotaPolicy } from "@workbench/types/hosted";
 
-import type { AdminChannels, AdminLoginResult, AdminOverview, AdminQuota, AdminSession } from "./types";
+import type {
+    AdminChannels, AdminClientDetail, AdminClients, AdminLoginResult, AdminOverview, AdminQuota, AdminSession, AdminSettings, AdminUsage,
+} from "./types";
 
 const BASE = "/api/admin";
 export const ADMIN_UNAUTHORIZED_EVENT = "infinite-canvas:admin-unauthorized";
@@ -58,5 +60,36 @@ export const adminApi = {
     saveQuota: (policy: HostedQuotaPolicy) => request<AdminQuota>("/quota-policy", {
         method: "PUT",
         body: JSON.stringify({ policy }),
+    }),
+    usage: (days: number) => request<AdminUsage>(`/usage?days=${encodeURIComponent(days)}`),
+    clients: (params: { q?: string; page?: number; pageSize?: number }) => {
+        const search = new URLSearchParams();
+        if (params.q) search.set("q", params.q);
+        if (params.page) search.set("page", String(params.page));
+        if (params.pageSize) search.set("pageSize", String(params.pageSize));
+        const query = search.toString();
+        return request<AdminClients>(`/clients${query ? `?${query}` : ""}`);
+    },
+    client: (id: string) => request<AdminClientDetail>(`/clients/${encodeURIComponent(id)}`),
+    blockClient: (id: string, blocked: boolean) => request<{ ok: true; blocked: boolean }>(`/clients/${encodeURIComponent(id)}/block`, {
+        method: "POST",
+        body: JSON.stringify({ blocked }),
+    }),
+    resetClientQuota: (id: string, scope: "daily" | "weekly" | "all", capability?: HostedCapability) => request<{ ok: true; changes: number }>(`/clients/${encodeURIComponent(id)}/reset-quota`, {
+        method: "POST",
+        body: JSON.stringify({ scope, capability }),
+    }),
+    resetAllQuota: (scope: "daily" | "weekly" | "all", capability?: HostedCapability) => request<{ ok: true; changes: number }>("/quota/reset-all", {
+        method: "POST",
+        body: JSON.stringify({ scope, capability }),
+    }),
+    settings: () => request<AdminSettings>("/settings"),
+    saveSettings: (input: { publicSettings?: AdminSettings["publicSettings"]; systemSettings?: AdminSettings["systemSettings"]; defaultModels?: AdminSettings["defaultModels"] }) => request<AdminSettings>("/settings", {
+        method: "PUT",
+        body: JSON.stringify(input),
+    }),
+    changePassword: (currentPassword: string, newPassword: string) => request<{ ok: true; expiresAt: number }>("/password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword, newPassword }),
     }),
 };

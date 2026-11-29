@@ -1,5 +1,5 @@
 import type { ModelChannel } from "@infinite-canvas/shared/channels";
-import type { HostedCapability, HostedQuotaPolicy } from "@workbench/types/hosted";
+import type { HostedCapability, HostedQuotaPolicy, HostedQuotaStatus } from "@workbench/types/hosted";
 
 export type AdminSession = {
     admin: true;
@@ -57,4 +57,65 @@ export type AdminChannels = {
 export type AdminQuota = {
     policy: HostedQuotaPolicy;
     window: AdminQuotaWindow;
+};
+
+export type AdminUsageTotals = {
+    requests: number;
+    units: number;
+    byCapability: Record<HostedCapability, { requests: number; units: number }>;
+};
+
+export type AdminUsageDay = AdminUsageTotals & { date: string };
+
+export type AdminUsage = {
+    days: number;
+    totals: AdminUsageTotals;
+    daily: AdminUsageDay[];
+    recent: AdminUsageEvent[];
+};
+
+export type AdminClient = {
+    id: string;
+    fingerprint: string;
+    fingerprintSource: "builtin" | "fingerprintjs";
+    userAgent: string;
+    firstIp: string;
+    lastIp: string;
+    firstSeenAt: number;
+    lastSeenAt: number;
+    blocked: boolean;
+    note: string;
+};
+
+export type AdminClientSummary = AdminClient & {
+    ipCount: number;
+    usage: { today: AdminUsageTotals; week: AdminUsageTotals };
+};
+
+export type AdminClients = {
+    page: number;
+    pageSize: number;
+    total: number;
+    items: AdminClientSummary[];
+};
+
+export type AdminClientIp = {
+    ip: string;
+    firstSeenAt: number;
+    lastSeenAt: number;
+    hits: number;
+};
+
+export type AdminClientDetail = {
+    client: AdminClient;
+    quota: HostedQuotaStatus;
+    ips: AdminClientIp[];
+    events: AdminUsageEvent[];
+};
+
+export type AdminSettings = {
+    publicSettings: { allowModelSelection: boolean; announcement: string };
+    systemSettings: { retentionDays: number };
+    defaultModels: Partial<Record<HostedCapability, string>>;
+    server: { version: string; uptimeSeconds: number };
 };

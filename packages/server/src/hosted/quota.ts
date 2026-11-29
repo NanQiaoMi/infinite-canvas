@@ -235,11 +235,12 @@ export function resetUsage(ledger: HostedQuotaLedger, scope: "client" | "ip" | "
     return changed;
 }
 
-export function usageTotals(ledger: HostedQuotaLedger, since = 0, until = Date.now()) {
+export function usageTotals(ledger: HostedQuotaLedger, since = 0, until = Date.now(), clientId?: string) {
     const byCapability = Object.fromEntries(hostedCapabilities.map((capability) => [capability, { requests: 0, units: 0 }])) as Record<HostedCapability, { requests: number; units: number }>;
     let requests = 0, units = 0;
     for (const event of ledger.events) {
         if (event.state === "released" || event.createdAt < since || event.createdAt > until) continue;
+        if (clientId && event.clientId !== clientId) continue;
         byCapability[event.capability].requests += 1;
         byCapability[event.capability].units += event.units;
         requests += 1;

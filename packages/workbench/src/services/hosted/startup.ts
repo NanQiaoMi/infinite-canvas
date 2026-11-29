@@ -38,8 +38,8 @@ export async function startHostedBrowser(bootstrap: HostedBootstrap) {
         // 登记失败不阻塞画布打开；下一次额度刷新会再次尝试。
         console.error("[hosted] 访客登记失败", error);
     }
-    const { createBrowserModels } = await import("@workbench/services/api/models/browser");
-    initializeModels(createBrowserModels());
+    const { createHostedModels } = await import("./models");
+    initializeModels(createHostedModels());
     const { createBrowserPlugins } = await import("@workbench/services/plugins/browser");
     initializePlugins(createBrowserPlugins());
     installQuotaObserver();

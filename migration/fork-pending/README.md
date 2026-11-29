@@ -57,6 +57,14 @@
   - CLI 新增 `infinite-canvas hosted`，默认监听 `0.0.0.0`，默认数据目录 `~/.infinite-canvas/hosted`
   - 现行限制：hosted 模式的图片上游按 fork 的 ChatGPT2API `/api/image-tasks` 异步协议适配，普通 OpenAI 兼容图片渠道暂不适用；文本请求不受影响
   - 暂留 6B：管理后台的用量明细/访客管理与改密、图片任务持久化与刷新后恢复、批量任务恢复、部署文档与 CI
+- [x] 第六批 6B：管理后台明细、图片任务恢复与部署（2026-11-30）
+  - 管理后台新增「用量统计」「访客管理」「站点设置」三个面板：按天用量与最近请求、访客搜索/详情/封禁/重置今日·本周·全部额度、站点公告、模型切换开关、各用途默认模型、用量保留天数与管理员改密
+  - 新增 `/api/admin/usage`、`/clients`、`/clients/:id`、`/clients/:id/block`、`/clients/:id/reset-quota`、`/quota/reset-all`、`/settings` 与改密路由；封禁、重置、设置保存与改密都会写审计日志
+  - 图片任务持久化：`services/hosted/tasks.ts` 把任务与上游任务 ID 写入 localStorage，刷新页面后恢复轮询；轮询按活跃任务数退避（2.5–20 秒），超时 10 分钟后标记失败，完成后把结果写入浏览器素材库
+  - 创建页每个槽位使用独立任务，画布节点通过任务绑定恢复，因此刷新或重新打开画布可逐项恢复批量结果；服务端不保存图片，任务结果以 `/api/assets/images/<key>` 复用浏览器 IndexedDB
+  - 站点设置关闭「允许访客切换模型」后，模型选择器变为只读文案，请求使用默认模型
+  - 部署：新增多阶段 `Dockerfile.hosted`（pnpm deploy、非 root、`/data` 卷）、`docker-compose.hosted.yml`、`.env.hosted.example`、`apps/docs/.../development/hosted-mode.mdx` 与 `.github/workflows/verify.yml`
+  - 限制：只有 `openai-image` 脚本 + http(s) 渠道走可恢复的直连任务；其它调用方式刷新后会标记为 `interrupted` 并提示重新生成
 
 ## 第六批验证（2026-11-30）
 
@@ -65,6 +73,14 @@
 - 通过：`shared`、`model-runtime` 类型检查；新增 hosted/admin/GIF 文件在 `server`、`workbench`、`apps/web`、`apps/cli` 中无新增类型错误
 - 冒烟：mock 上游验证密钥注入、额度响应头、GIF 异步任务轮询；浏览器验证 `/admin` 登录、概览、渠道与模型、额度策略及保存
 - 基线问题（与 upstream 一致，非本批引入）：`workbench` 397/401，4 个插件构建产物相关失败；`lint:boundaries` 6 个 `shared` 依赖违规；`server/src/server/models.ts` 等既有类型错误
+
+## 第六批 6B 验证（2026-11-30）
+
+- 通过：`packages/server` 测试 15/15（新增用量/访客/设置/改密集成测试 3 个）；`hosted-image-tasks` + `generation-tools` + `call-scripts` 199/199
+- 通过：`shared`、`model-runtime` 类型检查；`pnpm build:web`、`pnpm build:cli`
+- 冒烟：浏览器登录 `/admin`，验证用量统计、访客列表/详情/封禁、站点设置保存与 bootstrap 回读；关闭模型切换后创作页显示「使用站点默认模型」；mock 上游提交图片任务，任务运行中刷新页面后继续轮询并展示恢复结果
+- 未执行：Docker 镜像实际构建（仅本地验证 `pnpm --filter @basketikun/infinite-canvas deploy --prod` 产物完整）；GitHub Actions 需推送后由远端执行
+- 基线问题不变：`workbench` 397/401、`lint:boundaries` 6 个 `shared` 依赖违规、`server/src/server/models.ts` 等既有类型错误
 
 ## 验证基线（2026-11-29，upstream a848b46）
 

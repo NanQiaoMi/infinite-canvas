@@ -55,11 +55,11 @@ export class ModelExecutionError extends Error {
 export type ModelMediaInput = { url?: string; storageKey?: string };
 export const modelResourceSchema = z.object({ collection: z.enum(["images", "media"]), key: z.string() });
 export type ModelResource = z.infer<typeof modelResourceSchema>;
-export type ModelAsset = ModelResource & { mimeType: string };
+export type ModelAsset = ModelResource & { mimeType: string; /** 浏览器模式下任务结果直接指向素材地址。 */ url?: string };
 export type ModelStreamEvent<T> = { type: "text"; text: string } | { type: "result"; result: T } | { type: "upstream"; upstream: ModelCallUpstream[] } | { type: "error"; code: ModelErrorCode; message?: string };
 
 export function modelAssetUrl(asset: ModelAsset) {
-    return `/api/assets/${asset.collection}/${encodeURIComponent(asset.key)}`;
+    return asset.url ?? `/api/assets/${asset.collection}/${encodeURIComponent(asset.key)}`;
 }
 
 export const modelCallSchema = z.object({

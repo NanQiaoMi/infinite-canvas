@@ -262,4 +262,89 @@ test("服务端模式：渠道、访客会话、额度与兼容中转", async (t
         });
         assert.equal(response.status, 401);
     });
+
+    await t.test("管理后台可查看用量、管理访客与重置额度", async () => {
+        const usage = await jsonRequest(`${server.url}/api/admin/usage?days=3`, { cookie: admin });
+        assert.equal(usage.status, 200);
+        const usageData = await usage.json() as { days: number; daily: unknown[]; totals: { requests: number }; recent: unknown[] };
+        assert.equal(usageData.days, 3);
+        assert.equal(usageData.daily.length, 3);
+        assert.ok(usageData.totals.requests >= 2);
+        assert.ok(usageData.recent.length >= 1);
+
+        const listing = await jsonRequest(`${server.url}/api/admin/clients?q=test-fingerprint&pageSize=5`, { cookie: admin });
+        assert.equal(listing.status, 200);
+        const clients = await listing.json() as { total: number; items: Array<{ id: string; fingerprint: string; ipCount: number; usage: { today: { requests: number } } }> };
+        assert.ok(clients.total >= 2);
+        assert.equal(clients.items.length, Math.min(5, clients.total));
+        const first = clients.items.find((item) => item.fingerprint === "test-fingerprint-0001");
+        assert.ok(first);
+        assert.ok(first.ipCount >= 1);
+        assert.ok(first.usage.today.requests >= 1);
+
+        const detail = await jsonRequest(`${server.url}/api/admin/clients/${first.id}`, { cookie: admin });
+        assert.equal(detail.status, 200);
+        const detailData = await detail.json() as { client: { id: string; blocked: boolean }; quota: { capabilities: { image: { dailyUsed: number } } }; ips: unknown[]; events: unknown[] };
+        assert.equal(detailData.client.id, first.id);
+        assert.equal(detailData.client.blocked, false);
+        assert.ok(detailData.ips.length >= 1);
+        assert.ok(detailData.events.length >= 1);
+
+        const blocked = await jsonRequest(`${server.url}/api/admin/clients/${first.id}/block`, { method: "POST", cookie: admin, body: JSON.stringify({ blocked: true }) });
+        assert.equal(blocked.status, 200);
+        assert.deepEqual(await blocked.json(), { ok: true, blocked: true });
+        const unblocked = await jsonRequest(`${server.url}/api/admin/clients/${first.id}/block`, { method: "POST", cookie: admin, body: JSON.stringify({ blocked: false }) });
+        assert.equal(unblocked.status, 200);
+
+        const reset = await jsonRequest(`${server.url}/api/admin/clients/${first.id}/reset-quota`, { method: "POST", cookie: admin, body: JSON.stringify({ scope: "all" }) });
+        assert.equal(reset.status, 200);
+        const resetData = await reset.json() as { ok: boolean; changes: number; quota: { capabilities: { image: { dailyUsed: number; weeklyUsed: number } } } };
+        assert.equal(resetData.ok, true);
+        assert.ok(resetData.changes >= 1);
+        assert.deepEqual({ daily: resetData.quota.capabilities.image.dailyUsed, weekly: resetData.quota.capabilities.image.weeklyUsed }, { daily: 0, weekly: 0 });
+
+        const resetAll = await jsonRequest(`${server.url}/api/admin/quota/reset-all`, { method: "POST", cookie: admin, body: JSON.stringify({ scope: "weekly" }) });
+        assert.equal(resetAll.status, 200);
+        assert.equal((await resetAll.json() as { ok: boolean }).ok, true);
+    });
+
+    await t.test("管理后台可读取并保存站点设置", async () => {
+        const current = await jsonRequest(`${server.url}/api/admin/settings`, { cookie: admin });
+        assert.equal(current.status, 200);
+        const settings = await current.json() as { publicSettings: { allowModelSelection: boolean }; systemSettings: { retentionDays: number }; defaultModels: { image?: string } };
+        assert.equal(settings.publicSettings.allowModelSelection, true);
+        assert.equal(settings.systemSettings.retentionDays, 180);
+        assert.equal(settings.defaultModels.image, "group::gpt-image-2");
+
+        const save = await jsonRequest(`${server.url}/api/admin/settings`, {
+            method: "PUT", cookie: admin,
+            body: JSON.stringify({
+                publicSettings: { allowModelSelection: false, announcement: "今晚维护" },
+                systemSettings: { retentionDays: 30 },
+                defaultModels: { image: "group::gpt-image-2", text: "group::mock-text" },
+            }),
+        });
+        assert.equal(save.status, 200);
+        const saved = await save.json() as { publicSettings: { allowModelSelection: boolean; announcement: string }; systemSettings: { retentionDays: number } };
+        assert.deepEqual(saved.publicSettings, { allowModelSelection: false, announcement: "今晚维护" });
+        assert.equal(saved.systemSettings.retentionDays, 30);
+        const bootstrap = await fetch(`${server.url}/api/bootstrap`);
+        const bootstrapData = await bootstrap.json() as { publicSettings: { allowModelSelection: boolean; announcement: string } };
+        assert.deepEqual(bootstrapData.publicSettings, { allowModelSelection: false, announcement: "今晚维护" });
+    });
+
+    await t.test("修改管理员密码后旧会话失效并签发新会话", async () => {
+        const changed = await jsonRequest(`${server.url}/api/admin/password`, {
+            method: "POST", cookie: admin,
+            body: JSON.stringify({ currentPassword: ADMIN_PASSWORD, newPassword: "new-admin-test-credential" }),
+        });
+        assert.equal(changed.status, 200);
+        const nextAdmin = cookieOf(changed, "ic_admin");
+        const stale = await jsonRequest(`${server.url}/api/admin/session`, { cookie: admin });
+        assert.equal(stale.status, 401);
+        const fresh = await jsonRequest(`${server.url}/api/admin/session`, { cookie: nextAdmin });
+        assert.equal(fresh.status, 200);
+        const relogin = await jsonRequest(`${server.url}/api/admin/login`, { method: "POST", body: JSON.stringify({ username: "admin", credential: ADMIN_PASSWORD }) });
+        assert.equal(relogin.status, 401);
+    });
 });

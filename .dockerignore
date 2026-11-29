@@ -15,3 +15,4 @@ apps/web/out
 *.log
 .env*
 !.env.example
+!.env.hosted.example

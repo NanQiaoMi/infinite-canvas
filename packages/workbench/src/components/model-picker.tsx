@@ -7,6 +7,7 @@ import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@infinite-canvas/plugin-sdk/ui/popover";
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
 import type { ModelCapability } from "@infinite-canvas/shared/models";
+import { useHostingStore } from "@workbench/stores/use-hosting-store";
 import { findGroupModel, modelOptionLabel, modelOptionName, selectableModelsByCapability, type AiConfig } from "@workbench/stores/use-config-store";
 
 type ModelPickerProps = {
@@ -22,6 +23,8 @@ type ModelPickerProps = {
 };
 
 export function ModelPicker({ id, config, value, onChange, capability, className, fullWidth = false, placeholder, onMissingConfig }: ModelPickerProps) {
+    const hosted = useHostingStore((state) => state.serverMode);
+    const allowSelection = useHostingStore((state) => state.publicSettings.allowModelSelection);
     const pickerId = useId();
     const triggerRef = useRef<HTMLButtonElement>(null);
     const searchInput = useRef<HTMLInputElement>(null);
@@ -56,6 +59,21 @@ export function ModelPicker({ id, config, value, onChange, capability, className
         setActiveIndex(next);
         (list.current?.children[next] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" });
     };
+
+    // 服务端模式可由管理员关闭模型切换，此时只展示当前生效的默认模型。
+    if (hosted && !allowSelection) {
+        return <div
+            className={cn(
+                "flex h-8 max-w-full cursor-default items-center gap-2 rounded-md border border-input bg-muted/40 px-2.5 text-sm font-normal text-muted-foreground",
+                fullWidth ? "w-full min-w-0" : "w-fit min-w-[9rem]",
+                className,
+            )}
+            title={selected ? modelOptionLabel(config, selected) : "站点管理员已关闭模型切换"}
+        >
+            <ModelIcon model={selected} />
+            <span className="min-w-0 flex-1 truncate text-left">{selected ? modelOptionName(selected) : "使用站点默认模型"}</span>
+        </div>;
+    }
 
     return (
         <Popover

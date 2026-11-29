@@ -5,10 +5,12 @@ import { logger } from "../utils/logger.js";
 import type { HostedConfig } from "./config.js";
 import { adminSessionFromCookie, adminCookie, clearAdminCookie } from "./identity.js";
 import { asyncHandler, assertExpressSameOrigin, HttpError, isSecureExpressRequest, resolveClientIp } from "./http.js";
-import { startOfDay, startOfWeek, usageEvents, usageTotals, isValidTimeZone } from "./quota.js";
+import { ensureQuotaWindows, isoWithOffset, isValidTimeZone, quotaStatusFor, resetUsage, startOfDay, startOfWeek, usageEvents, usageTotals } from "./quota.js";
 import { decryptSecret, normalizeBaseUrl, RateLimiter } from "./security.js";
 import type { HostedStore } from "./store.js";
-import { hostedCapabilities, type HostedAuditEntry, type HostedCapability, type HostedQuotaPolicy } from "./types.js";
+import { hostedCapabilities, type HostedAuditEntry, type HostedCapability, type HostedClient, type HostedQuotaPolicy, type HostedUsageEvent } from "./types.js";
+
+const DAY_MS = 86_400_000;
 
 export function createAdminRouter(store: HostedStore, config: HostedConfig, startedAt: number) {
     const router = Router();
@@ -125,6 +127,158 @@ export function createAdminRouter(store: HostedStore, config: HostedConfig, star
         response.json({ ok: true, policy: settings.quotaPolicy, window: store.quotaWindow(settings.quotaPolicy) });
     }));
 
+    router.get("/usage", asyncHandler(async (request, response) => {
+        const days = clampInt(request.query.days, 7, 1, 90);
+        const settings = await store.settings();
+        const ledger = await store.ledger();
+        const zone = settings.quotaPolicy.timezone;
+        const now = Date.now();
+        const todayStart = startOfDay(now, zone);
+        const daily = Array.from({ length: days }, (_, index) => {
+            const offset = days - 1 - index;
+            const from = startOfDay(todayStart - offset * DAY_MS, zone);
+            const to = offset === 0 ? now + 1 : startOfDay(todayStart - (offset - 1) * DAY_MS, zone);
+            return { date: isoWithOffset(from, zone).slice(0, 10), ...usageTotals(ledger, from, to) };
+        });
+        const rangeStart = startOfDay(todayStart - (days - 1) * DAY_MS, zone);
+        response.json({
+            days,
+            totals: usageTotals(ledger, rangeStart, now + 1),
+            daily,
+            recent: usageEvents(ledger, rangeStart, 50).map(publicUsageEvent),
+        });
+    }));
+
+    router.get("/clients", asyncHandler(async (request, response) => {
+        const query = String(request.query.q ?? "").trim().toLowerCase().slice(0, 100);
+        const page = clampInt(request.query.page, 1, 1, 10_000);
+        const pageSize = clampInt(request.query.pageSize, 20, 5, 100);
+        const settings = await store.settings();
+        const ledger = await store.ledger();
+        const now = Date.now();
+        const dayStart = startOfDay(now, settings.quotaPolicy.timezone);
+        const weekStart = startOfWeek(now, settings.quotaPolicy.timezone);
+        const all = await store.clients();
+        const filtered = query
+            ? all.filter((client) => [client.id, client.fingerprint, client.lastIp, client.firstIp, client.userAgent, client.note].some((value) => value.toLowerCase().includes(query)))
+            : all;
+        filtered.sort((left, right) => right.lastSeenAt - left.lastSeenAt);
+        const items = filtered.slice((page - 1) * pageSize, page * pageSize).map((client) => ({
+            ...publicClient(client),
+            ipCount: Object.keys(client.ips).length,
+            usage: {
+                today: usageTotals(ledger, dayStart, now, client.id),
+                week: usageTotals(ledger, weekStart, now, client.id),
+            },
+        }));
+        response.json({ page, pageSize, total: filtered.length, items });
+    }));
+
+    router.get("/clients/:id", asyncHandler(async (request, response) => {
+        const settings = await store.settings();
+        const ledger = await store.ledger();
+        const detail = await store.clientDetail(String(request.params.id), settings.quotaPolicy);
+        if (!detail) throw new HttpError(404, "访客不存在。", "client_not_found");
+        response.json({
+            client: publicClient(detail),
+            quota: detail.quota,
+            ips: Object.entries(detail.ips).map(([ip, value]) => ({ ip, ...value })).sort((left, right) => right.lastSeenAt - left.lastSeenAt),
+            events: ledger.events.filter((event) => event.clientId === detail.id).slice(-100).map(publicUsageEvent).reverse(),
+        });
+    }));
+
+    router.post("/clients/:id/block", asyncHandler(async (request, response) => {
+        assertExpressSameOrigin(request);
+        const body = request.body as { blocked?: unknown };
+        const blocked = body.blocked === true;
+        const client = await store.updateClient(String(request.params.id), { blocked });
+        if (!client) throw new HttpError(404, "访客不存在。", "client_not_found");
+        await audit(store, blocked ? "client.block" : "client.unblock", `访客 ${client.id}`, resolveClientIp(request, config.trustProxy));
+        response.json({ ok: true, blocked });
+    }));
+
+    router.post("/clients/:id/reset-quota", asyncHandler(async (request, response) => {
+        assertExpressSameOrigin(request);
+        const client = await store.client(String(request.params.id));
+        if (!client) throw new HttpError(404, "访客不存在。", "client_not_found");
+        const body = request.body as { scope?: unknown; capability?: unknown };
+        const scope = parseScope(body.scope);
+        const capability = parseCapability(body.capability);
+        const settings = await store.settings();
+        const result = await store.updateLedger((ledger) => {
+            ensureQuotaWindows(ledger, settings.quotaPolicy);
+            const changes = resetUsage(ledger, "client", scope, client.id, capability);
+            return { changes, quota: quotaStatusFor(ledger, settings.quotaPolicy, client.id) };
+        });
+        await audit(store, "client.reset_quota", `访客 ${client.id}，范围 ${scope}${capability ? ` / ${capability}` : ""}`, resolveClientIp(request, config.trustProxy));
+        response.json({ ok: true, ...result });
+    }));
+
+    router.post("/quota/reset-all", asyncHandler(async (request, response) => {
+        assertExpressSameOrigin(request);
+        const body = request.body as { scope?: unknown; capability?: unknown };
+        const scope = parseScope(body.scope);
+        const capability = parseCapability(body.capability);
+        const settings = await store.settings();
+        const changes = await store.updateLedger((ledger) => {
+            ensureQuotaWindows(ledger, settings.quotaPolicy);
+            return resetUsage(ledger, "all", scope, undefined, capability);
+        });
+        await audit(store, "quota.reset_all", `范围 ${scope}${capability ? ` / ${capability}` : ""}`, resolveClientIp(request, config.trustProxy));
+        response.json({ ok: true, changes });
+    }));
+
+    router.get("/settings", asyncHandler(async (_request, response) => {
+        const settings = await store.settings();
+        const channels = await store.channels();
+        response.json({
+            publicSettings: settings.publicSettings,
+            systemSettings: settings.systemSettings,
+            defaultModels: channels.defaultModels,
+            server: { version: config.version, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000) },
+        });
+    }));
+
+    router.put("/settings", asyncHandler(async (request, response) => {
+        assertExpressSameOrigin(request);
+        const body = request.body as { publicSettings?: unknown; systemSettings?: unknown; defaultModels?: unknown };
+        if (body.publicSettings !== undefined) {
+            if (!body.publicSettings || typeof body.publicSettings !== "object") throw new HttpError(400, "公开设置格式不正确。", "invalid_settings");
+            const value = body.publicSettings as { allowModelSelection?: unknown; announcement?: unknown };
+            await store.updatePublicSettings({
+                allowModelSelection: value.allowModelSelection !== false,
+                announcement: String(value.announcement ?? ""),
+            });
+        }
+        if (body.systemSettings !== undefined) {
+            if (!body.systemSettings || typeof body.systemSettings !== "object") throw new HttpError(400, "系统设置格式不正确。", "invalid_settings");
+            await store.updateSystemSettings({ retentionDays: clampInt((body.systemSettings as { retentionDays?: unknown }).retentionDays, 180, 1, 3_650) });
+        }
+        if (body.defaultModels !== undefined) {
+            if (!body.defaultModels || typeof body.defaultModels !== "object") throw new HttpError(400, "默认模型格式不正确。", "invalid_settings");
+            await store.updateDefaultModels(body.defaultModels as Partial<Record<HostedCapability, string>>);
+        }
+        await audit(store, "settings.update", "更新站点设置", resolveClientIp(request, config.trustProxy));
+        const settings = await store.settings();
+        const channels = await store.channels();
+        response.json({ ok: true, publicSettings: settings.publicSettings, systemSettings: settings.systemSettings, defaultModels: channels.defaultModels });
+    }));
+
+    router.post("/password", asyncHandler(async (request, response) => {
+        assertExpressSameOrigin(request);
+        const ip = resolveClientIp(request, config.trustProxy);
+        if (!ipLimiter.take(ip)) throw new HttpError(429, "操作过于频繁，请稍后再试。", "rate_limited");
+        const body = request.body as { currentPassword?: unknown; oldPassword?: unknown; newPassword?: unknown };
+        const currentPassword = String(body.currentPassword ?? body.oldPassword ?? "");
+        const newPassword = String(body.newPassword ?? "");
+        if (newPassword.length < 8) throw new HttpError(400, "新密码至少 8 位。", "weak_password");
+        if (!await store.changeAdminPassword(currentPassword, newPassword)) throw new HttpError(401, "当前密码不正确。", "invalid_credentials");
+        const { token, session } = await store.createAdminSession(ip, String(request.headers["user-agent"] ?? ""));
+        response.setHeader("Set-Cookie", adminCookie(token, config, isSecureExpressRequest(request)));
+        await audit(store, "admin.password", "管理员修改密码", ip);
+        response.json({ ok: true, expiresAt: session.expiresAt });
+    }));
+
     return router;
 }
 
@@ -213,7 +367,30 @@ async function fetchUpstreamModels(baseUrl: string, apiKey: string) {
     throw new HttpError(502, `无法读取模型列表：${lastError || "上游不可达"}`, "channel_test_failed");
 }
 
-function publicUsageEvent(event: ReturnType<typeof usageEvents>[number]) {
+function clampInt(value: unknown, fallback: number, min: number, max: number) {
+    if (value === null || value === undefined || value === "") return fallback;
+    const number = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(number)) return fallback;
+    return Math.min(max, Math.max(min, Math.floor(number)));
+}
+
+function parseScope(value: unknown): "daily" | "weekly" | "both" {
+    return value === "weekly" ? "weekly" : value === "all" || value === "both" ? "both" : "daily";
+}
+
+function parseCapability(value: unknown): HostedCapability | undefined {
+    return hostedCapabilities.includes(value as HostedCapability) ? value as HostedCapability : undefined;
+}
+
+function publicClient(client: HostedClient) {
+    return {
+        id: client.id, fingerprint: client.fingerprint, fingerprintSource: client.fingerprintSource,
+        userAgent: client.userAgent, firstIp: client.firstIp, lastIp: client.lastIp,
+        firstSeenAt: client.firstSeenAt, lastSeenAt: client.lastSeenAt, blocked: client.blocked, note: client.note,
+    };
+}
+
+function publicUsageEvent(event: HostedUsageEvent) {
     return {
         id: event.id, capability: event.capability, model: event.model, endpoint: event.endpoint,
         units: event.units, state: event.state, upstreamStatus: event.upstreamStatus,

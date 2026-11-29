@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Gauge, LayoutDashboard, LogOut, Moon, RefreshCw, SlidersHorizontal, Sun, UserRound } from "lucide-react";
+import { BarChart3, Gauge, LayoutDashboard, LogOut, Moon, RefreshCw, Settings2, SlidersHorizontal, Sun, UserRound, Users } from "lucide-react";
 import { Badge } from "@infinite-canvas/plugin-sdk/ui/badge";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 import { Input } from "@infinite-canvas/plugin-sdk/ui/input";
@@ -7,18 +7,24 @@ import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
 
 import { ADMIN_UNAUTHORIZED_EVENT, adminApi } from "./api";
 import { ChannelsPanel } from "./channels";
+import { ClientsPanel } from "./clients";
 import { OverviewPanel } from "./overview";
 import { QuotaPolicyPanel } from "./quota-policy";
+import { SettingsPanel } from "./settings";
 import type { AdminSession } from "./types";
 import { Banner, Field, Loading } from "./ui";
+import { UsagePanel } from "./usage";
 
 type Theme = "light" | "dark";
-type Tab = "overview" | "channels" | "quota";
+type Tab = "overview" | "usage" | "clients" | "channels" | "quota" | "settings";
 
 const tabs: Array<{ id: Tab; label: string; icon: typeof LayoutDashboard }> = [
     { id: "overview", label: "概览", icon: LayoutDashboard },
+    { id: "usage", label: "用量统计", icon: BarChart3 },
+    { id: "clients", label: "访客管理", icon: Users },
     { id: "channels", label: "渠道与模型", icon: SlidersHorizontal },
     { id: "quota", label: "额度策略", icon: Gauge },
+    { id: "settings", label: "站点设置", icon: Settings2 },
 ];
 
 export function AdminApp() {
@@ -103,7 +109,12 @@ export function AdminApp() {
             </div>
         </header>
         <main className="relative mx-auto max-w-7xl px-5 py-6">
-            {tab === "overview" ? <OverviewPanel /> : tab === "channels" ? <ChannelsPanel /> : <QuotaPolicyPanel />}
+            {tab === "overview" ? <OverviewPanel />
+                : tab === "usage" ? <UsagePanel />
+                    : tab === "clients" ? <ClientsPanel />
+                        : tab === "channels" ? <ChannelsPanel />
+                            : tab === "quota" ? <QuotaPolicyPanel />
+                                : <SettingsPanel />}
         </main>
     </div>;
 }
