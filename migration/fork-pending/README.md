@@ -16,3 +16,10 @@
 - 移植时：将文件放回目标路径，并按其 import 补回依赖的 fork 模块（这些模块在
   `feat/conversation-agent` 上仍有完整版本）。
 - 注意：这些文件当前不参与 workspace 构建，因此不影响 1.0 基础工程。
+
+## 验证基线（2026-11-29，upstream a848b46）
+
+- 通过：`pnpm build:web`、`build:cli`、`build:node-plugins`、`lint:plugins`、`apps/docs types:check`
+- 通过：`packages/server` 测试 3/3、`packages/plugin-sdk` 测试 13/13
+- 上游基线问题（非合并引入）：`packages/workbench` 测试 216/220，4 个失败；
+  `lint:boundaries` 报 6 个 `fflate` 依赖违规。以上文件与 upstream/main 逐字节一致。
