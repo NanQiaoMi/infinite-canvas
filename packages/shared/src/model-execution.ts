@@ -65,7 +65,20 @@ export type ImageModelRequest = {
     call: ModelCall;
     prompt: string;
     images: ModelMediaInput[];
-    options: { size?: string; ratio?: string; resolution?: string; quality?: string; count: number; background?: string };
+    options: {
+        size?: string;
+        ratio?: string;
+        resolution?: string;
+        quality?: string;
+        count: number;
+        background?: string;
+        /** 输出格式；省略时由调用脚本决定，通常为 png。 */
+        format?: "png" | "jpeg" | "webp" | "gif";
+        /** GIF 帧数，仅在 format 为 gif 时生效。 */
+        frameCount?: number;
+        /** GIF 每帧时长（毫秒），仅在 format 为 gif 时生效。 */
+        frameDurationMs?: number;
+    };
 };
 
 export type TextModelRequest = { call: ModelCall; messages: AiTextMessage[] };

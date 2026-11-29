@@ -11,6 +11,9 @@ import { createStaticWeb } from "./server/web.js";
 import type { ServerConfig } from "./config.js";
 import { logger } from "./utils/logger.js";
 
+export { startHostedServer, type HostedServer } from "./hosted/index.js";
+export type { HostedCapability, HostedQuotaPolicy, HostedQuotaStatus } from "./hosted/index.js";
+
 export type WebHost = { middleware: RequestHandler; close: () => Promise<void> };
 export type LocalWeb = { directory: string } | { create: (http: Server) => Promise<WebHost> };
 

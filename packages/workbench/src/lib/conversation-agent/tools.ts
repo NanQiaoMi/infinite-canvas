@@ -33,10 +33,10 @@ export const AGENT_TOOLS: AgentToolDefinition[] = [
                 format: {
                     type: "string",
                     enum: ["png", "gif"],
-                    description: "图片输出格式。当前 1.0 运行时仅支持 png；gif 会返回不支持的错误。",
+                    description: "图片输出格式，默认 png。用户明确要动图时传 gif；需要上游图片服务支持 GIF。",
                 },
-                frame_count: { type: "integer", minimum: 2, maximum: 16, description: "GIF 动图帧数（当前 1.0 运行时不支持 GIF，参数会被忽略）" },
-                frame_duration_ms: { type: "integer", minimum: 50, maximum: 1000, description: "GIF 每帧时长（当前 1.0 运行时不支持 GIF，参数会被忽略）" },
+                frame_count: { type: "integer", minimum: 2, maximum: 16, description: "GIF 动图帧数，默认 8（仅 format 为 gif 时生效）" },
+                frame_duration_ms: { type: "integer", minimum: 50, maximum: 1000, description: "GIF 每帧时长（毫秒），默认 120（仅 format 为 gif 时生效）" },
                 model: { type: "string", description: "图片模型名；必须是当前可用图片模型之一" },
             },
             required: ["prompt"],
@@ -199,10 +199,8 @@ export async function executeGenerateImage(
     const args = call.arguments;
     const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
     if (!prompt) return failure("generate_image", "invalid_args", "提示词不能为空");
-    // 1.0 的模型运行时没有 GIF 输出参数，先明确报不支持，避免静默产出静态图。
-    if (args.format === "gif" || /动图|动态表情包|动态图|\bgif\b|会动的/i.test(prompt)) {
-        return failure("generate_image", "unsupported", "当前 1.0 模型运行时暂不支持 GIF 动图生成，请改为生成静态图片；动图能力会在服务端模式恢复后重新接入。");
-    }
+    // 模型显式传 png 时尊重选择；未传格式但提示词明确要动图时自动按 GIF 请求。
+    const gif = args.format === "gif" || (args.format !== "png" && /动图|动态表情包|动态图|\bgif\b|会动的/i.test(prompt));
     const resolved = resolveImageModelOption(typeof args.model === "string" ? args.model : "");
     if ("error" in resolved) return failure("generate_image", "invalid_args", resolved.error);
 
@@ -216,6 +214,13 @@ export async function executeGenerateImage(
         model: modelOption,
         count: String(count),
         size,
+        imageFormat: gif ? "gif" : "png",
+        ...(gif
+            ? {
+                  imageFrameCount: String(Math.max(2, Math.min(16, Math.floor(Number(args.frame_count)) || 8))),
+                  imageFrameDurationMs: String(Math.max(50, Math.min(1000, Math.floor(Number(args.frame_duration_ms)) || 120))),
+              }
+            : {}),
         ...(typeof args.quality === "string" ? { quality: args.quality } : {}),
         ...(typeof args.background === "string" ? { background: args.background } : {}),
     };

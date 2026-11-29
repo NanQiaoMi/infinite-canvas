@@ -162,6 +162,7 @@ function canInheritHistoryPromptBlocks(lastUserText: string, intentPrompt: strin
 export const REFUSAL_PATTERN =
     /(无法|不能|不支持|不具备|没法|没有|未连接|临时聊天|切换到普通|暂时无法|不可用).{0,20}(执行|调用|使用|连接|具备)?(工具|生图|批量生图|图片生成|生成图片|功能|入口)|(?:暂时无法调用|等额度恢复后|额度恢复后|额度已用尽|达到限制|达到上限|额度不足)|resets in \d+\s*(?:minutes?|hours?|seconds?)|limit resets in|reached your .* limit|cannot execute|unable to execute|can't execute|don't have (the )?(ability|access).{0,20}tool|not able to (execute|call).{0,20}tool/i;
 const GENERATION_INTENT_PATTERN = /(生成|出图|画一|画个|画张|改图|修改|编辑|参考图|image|generate|edit|画布|节点|并排|排开)/i;
+const GIF_INTENT_PATTERN = /动图|动态表情包|动态图|\bgif\b|会动的/i;
 function getCorrectionText(isCanvas: boolean): string {
     return isCanvas
         ? "【系统纠错】你具备工具调用能力，工具由无限画布前端执行，绝对不要说「无法执行工具 / 处于临时聊天」。请直接按协议输出 ```tool 代码块（严格 JSON）。在画布中生成或排布图片时，调用 canvas_batch_generate_nodes（批量）或 canvas_create_image_node（单张）。"
@@ -344,10 +345,11 @@ export async function runAgentTurn(options: AgentRuntimeOptions): Promise<AgentT
     const runIntentTool = async (prompt: string, customSize?: string, customTitle?: string, customCount?: number) => {
         const defaultSize = options.buildContext().defaultSize;
         const size = customSize || intent.size || inferImageSizeFromPrompt(prompt, defaultSize);
-        const format = intent.format || (/动图|动态表情包|动态图|\bgif\b|会动的/i.test(prompt) ? "gif" : undefined);
+        const format = intent.format || (GIF_INTENT_PATTERN.test(prompt) ? "gif" : undefined);
         const background = intent.background || (/透明底|透明背景|透明图|透明png|png透明|transparent/i.test(prompt) ? "transparent" : undefined);
         const hasCanvasTools = options.tools.some((t) => t.name === "canvas_batch_generate_nodes");
-        const isCanvasTarget = hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
+        // 画布节点还不支持 GIF，动图请求直接走 generate_image，避免静默生成静态图。
+        const isCanvasTarget = !format && hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
 
         let call: AgentToolCall;
         if (isCanvasTarget) {
@@ -472,7 +474,8 @@ export async function runAgentTurn(options: AgentRuntimeOptions): Promise<AgentT
         }
         if (!calls.length && !invalid.length) {
             const hasCanvasTools = options.tools.some((t) => t.name === "canvas_batch_generate_nodes");
-            const isCanvasTarget = hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
+            const gifRequested = intent.format === "gif" || GIF_INTENT_PATTERN.test(lastUserText);
+            const isCanvasTarget = !gifRequested && hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
             if (!correctionUsed && refusal && (GENERATION_INTENT_PATTERN.test(lastUserText) || intentTool !== null)) {
                 correctionUsed = true;
                 options.onEvent?.({ type: "correction-start", reason: "refusal" });
@@ -491,7 +494,7 @@ export async function runAgentTurn(options: AgentRuntimeOptions): Promise<AgentT
             const lowConfidenceIntent = !intent.explicit;
             if (!intentHandled && !modelToolCallMade && effectiveIntentTool && !(asksClarification && lowConfidenceIntent)) {
                 const hasCanvasTools = options.tools.some((t) => t.name === "canvas_batch_generate_nodes");
-                const isCanvasTarget = hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
+                const isCanvasTarget = !gifRequested && hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
 
                 if (isCanvasTarget) {
                     intentHandled = true;
@@ -619,7 +622,8 @@ export async function runAgentTurn(options: AgentRuntimeOptions): Promise<AgentT
         }
 
         const hasCanvasTools = options.tools.some((t) => t.name === "canvas_batch_generate_nodes");
-        const isCanvasTarget = hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
+        const gifRequested = intent.format === "gif" || GIF_INTENT_PATTERN.test(lastUserText);
+        const isCanvasTarget = !gifRequested && hasCanvasTools && (intent.isCanvas || options.buildContext().pageContext === "canvas");
         const isBatchIntent = Boolean(intent.decompose || (intent.batchCount && intent.batchCount > 1));
 
         let effectiveCalls = calls.slice(0, 8);
@@ -650,6 +654,7 @@ export async function runAgentTurn(options: AgentRuntimeOptions): Promise<AgentT
                                 prompt: String(task.prompt || "").trim(),
                                 size: task.size || "1024x1024",
                                 count: 1,
+                                ...(gifRequested ? { format: "gif" as const } : {}),
                                 ...(task.background ? { background: task.background } : {}),
                             },
                         }));
@@ -661,6 +666,7 @@ export async function runAgentTurn(options: AgentRuntimeOptions): Promise<AgentT
                             prompt: String(call.arguments?.prompt || "").trim(),
                             size: String(call.arguments?.size || "1024x1024").trim(),
                             count: 1,
+                            ...(gifRequested ? { format: "gif" as const } : {}),
                             ...(call.arguments?.background ? { background: call.arguments.background } : {}),
                         },
                     }];

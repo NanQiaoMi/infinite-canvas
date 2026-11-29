@@ -12,8 +12,17 @@ export const openaiScripts: CallScript[] = [
         source: createCallScriptSource("image", String.raw`const { model, prompt, images, apiKey, options, utils } = params;
 // 图片生成与编辑；参考图存在时使用编辑请求。
 const { size, count } = options;
+const format = options.format === "gif" ? "gif" : "png";
 const quality = ["low", "medium", "high", "xhigh", "max"].includes(options.quality) ? options.quality : undefined;
 const background = options.background === "transparent" ? "transparent" : undefined;
+// 兼容服务把 b64_json 直接返回时，按本次请求的格式补成 data URL，避免 GIF 被当成 PNG。
+function toImageResults(items) {
+    if (!Array.isArray(items)) return items;
+    return items.map((item) => {
+        if (!item || typeof item !== "object" || typeof item.dataUrl === "string" || typeof item.url === "string" || typeof item.b64_json !== "string") return item;
+        return { ...item, dataUrl: "data:image/" + format + ";base64," + item.b64_json };
+    });
+}
 // 沿用此调用方式原有的尺寸约束，其他脚本自行决定支持的尺寸。
 if (size) {
     const [width, height] = size.split("x").map(Number);
@@ -36,8 +45,12 @@ const fields = {
     model,
     prompt,
     n: count,
-    output_format: "png",
+    output_format: format,
 };
+if (format === "gif") {
+    fields.frame_count = Math.max(2, Math.min(16, Math.floor(Number(options.frameCount)) || 8));
+    fields.frame_duration_ms = Math.max(50, Math.min(1000, Math.floor(Number(options.frameDurationMs)) || 120));
+}
 if (size) {
     fields.size = size;
 }
@@ -79,6 +92,28 @@ if (images.length) {
 if (data.error || (data.code !== undefined && data.code !== 0)) {
     const detail = typeof data.error === "string" ? data.error : data.error?.message || data.message;
     throw new Error(detail ? "image request failed: " + detail : "image request failed");
+}
+// 异步图片队列：兼容上游返回 202 + task_id，单次请求内轮询到完成后再取结果。
+const payload = data.data && !Array.isArray(data.data) && typeof data.data === "object" ? data.data : data;
+const taskId = data.task_id || payload.task_id;
+if (taskId) {
+    const task = await utils.poll(
+        () => utils.request({
+            method: "get",
+            url: utils.http.url("/tasks/" + encodeURIComponent(taskId)),
+            headers: { Authorization: "Bearer " + apiKey },
+            timeout: 60000,
+        }),
+        (value) => {
+            const state = value.data && !Array.isArray(value.data) && typeof value.data === "object" && value.data.status ? value.data : value;
+            if (state.status === "failed" || state.status === "cancelled") {
+                throw new Error("image request failed: " + (typeof state.error === "string" ? state.error : "task failed"));
+            }
+            return state.status === "succeeded" || state.status === "completed" ? state : null;
+        },
+        { intervalMs: 2500, timeoutMs: 600000 },
+    );
+    return toImageResults(task.data || task.images || task.results);
 }
 return data.data || data.images || data.results;`),
     },
@@ -431,6 +466,7 @@ return results.flat();`),
         capability: "image",
         source: createCallScriptSource("image", String.raw`const { model, prompt, images, apiKey, options, utils } = params;
 const { size, count } = options;
+const format = options.format === "gif" ? "gif" : "png";
 const quality = ["low", "medium", "high", "xhigh", "max"].includes(options.quality) ? options.quality : undefined;
 const background = options.background === "transparent" ? "transparent" : undefined;
 const content = [
@@ -448,7 +484,13 @@ const content = [
 // model 使用渠道中配置的主模型；图片由 image_generation 工具生成。
 const tool = {
     type: "image_generation",
-    output_format: "png",
+    output_format: format,
+    ...(format === "gif"
+        ? {
+              frame_count: Math.max(2, Math.min(16, Math.floor(Number(options.frameCount)) || 8)),
+              frame_duration_ms: Math.max(50, Math.min(1000, Math.floor(Number(options.frameDurationMs)) || 120)),
+          }
+        : {}),
     ...(size ? { size } : {}),
     ...(quality ? { quality } : {}),
     ...(background ? { background } : {}),
@@ -483,7 +525,7 @@ const results = await Promise.all(
         ) {
             throw new Error("image request failed");
         }
-        return outputs.map((item) => "data:image/png;base64," + item.result);
+        return outputs.map((item) => "data:image/" + format + ";base64," + item.result);
     }),
 );
 return results.flat();`),

@@ -30,14 +30,14 @@
 - [x] 第三批：生图/改图与 `apply_prompt` 适配（2026-11-29）
   - `lib/conversation-agent/tools.ts`：`generate_image`/`edit_image` 接入 1.0 的 `requestGeneration`/`requestEdit` + `uploadImage`，保留重试与模型降级
   - `apply_prompt` 更新配置后通过可注册的 opener 打开 1.0 创作页（`/create?prompt=...&type=...&run=...`）
-  - GIF 动图暂不支持（1.0 模型运行时没有输出参数）：工具返回明确错误，系统提示词同步说明；待第六批服务端模式恢复
+  - GIF 动图在第六批恢复：`generate_image` 支持 `format: "gif"`，通过宿主服务端的异步图片队列生成
   - `tests/generation-tools.test.ts`：10 个用例
 - [x] 第四批：会话/任务状态与 localforage 数据迁移（2026-11-29）
   - 会话统一并入 1.0 `use-agent-chat-store`：`lib/conversation-agent/chat-store.ts` 负责 `AgentMessage` ↔ `AgentChatItem` 互转、追加消息、自动命名与线程选择
   - 完整消息存于 item 的 `agentMessage` 扩展字段；1.0 的 chatItem schema 为 passthrough，可随 chat 记录正常持久化/同步
   - 运行态（流式文字、runningTool、步骤、参考图、草稿、大图预览）拆到 `stores/use-conversation-run-store.ts`，按会话隔离，不再写入全局会话 store
   - 旧 localforage `agent_conversations` 中的 canvas 会话按 `canvasProjectId` 迁移为 1.0 线程，用 localStorage 标记保证幂等；旧 chat 会话无项目归属，暂不迁移
-  - 图片队列/批量任务恢复依赖 fork 服务端队列，1.0 生图请求为阻塞式且不暴露任务 ID，留到第六批服务端模式重写
+  - 图片队列/批量任务在第六批由服务端模式接管；1.0 本地模式仍是阻塞式请求
   - `tests/conversation-session-adapter.test.ts`：13 个用例（标题提炼、消息互转、持久化、迁移、运行态隔离）
 - [x] 第五批：画布对话面板 UI（并入画布 Agent 面板）（2026-11-30）
   - 在 1.0 Agent 面板新增「助手」标签，保留原生聊天/历史/MCP，不改动原有入口
@@ -47,7 +47,24 @@
   - 历史中选中带 `agentMessage` 的线程会自动回到「助手」标签；旧 canvas 会话在打开项目时自动迁移
   - `apply_prompt` 通过路由 opener 打开创作页，不再整页刷新
   - `tests/conversation-presentation.test.ts`：5 个工具卡片文案用例；开发预览已验证标签、空态、消息、错误态与历史跳转
-- [ ] 第六批：服务端模式重写（Express/FsStorage）
+- [x] 第六批：服务端模式重写（Express/FsStorage）（2026-11-30）
+  - `packages/server/src/hosted/`：新增 hosted 入口，沿用 1.0 的 Express + `FsStorage`，不改动本地 `serve` 的 127.0.0.1 边界
+  - 渠道、访客指纹、额度账本、管理 API、静态网页与 `/config.js` 均在服务端完成；渠道密钥加密后写入私有配置，接口只返回 `hasApiKey`
+  - 中转支持渠道白名单、密钥注入、额度预留/结算/退款、429 提示、文本请求原样透传，以及 ChatGPT2API `/api/image-tasks` 异步协议适配
+  - 客户端接入服务端渠道、额度展示与全部外网请求中转；`quota-indicator` 展示当日/本周用量
+  - 管理后台：`/admin` 独立入口，含登录、概览、渠道与模型、额度策略四个面板；不启动画布存储与插件运行时
+  - GIF 与异步图片队列：`generate_image` 可传 `format: "gif"`、`frame_count`、`frame_duration_ms`，提交后在单次请求内轮询任务直至出图；画布节点仍只生成静态图
+  - CLI 新增 `infinite-canvas hosted`，默认监听 `0.0.0.0`，默认数据目录 `~/.infinite-canvas/hosted`
+  - 现行限制：hosted 模式的图片上游按 fork 的 ChatGPT2API `/api/image-tasks` 异步协议适配，普通 OpenAI 兼容图片渠道暂不适用；文本请求不受影响
+  - 暂留 6B：管理后台的用量明细/访客管理与改密、图片任务持久化与刷新后恢复、批量任务恢复、部署文档与 CI
+
+## 第六批验证（2026-11-30）
+
+- 通过：`packages/server` 测试 12/12（含新增 hosted 集成测试 9 个：渠道密钥、访客额度、中转注入、GIF 任务轮询、429 与失败退款）
+- 通过：`call-scripts` + `generation-tools` 195/195；`pnpm build:web`、`pnpm build:cli`
+- 通过：`shared`、`model-runtime` 类型检查；新增 hosted/admin/GIF 文件在 `server`、`workbench`、`apps/web`、`apps/cli` 中无新增类型错误
+- 冒烟：mock 上游验证密钥注入、额度响应头、GIF 异步任务轮询；浏览器验证 `/admin` 登录、概览、渠道与模型、额度策略及保存
+- 基线问题（与 upstream 一致，非本批引入）：`workbench` 397/401，4 个插件构建产物相关失败；`lint:boundaries` 6 个 `shared` 依赖违规；`server/src/server/models.ts` 等既有类型错误
 
 ## 验证基线（2026-11-29，upstream a848b46）
 

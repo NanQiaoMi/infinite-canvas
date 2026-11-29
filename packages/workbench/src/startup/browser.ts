@@ -12,6 +12,14 @@ import { initializeStorageInspection } from "../services/storage-inspection/runt
 import { createBrowserStorageInspection } from "../services/storage-inspection/browser";
 
 export async function startBrowser() {
+    // 先探测托管服务；静态部署没有该接口，继续走原来的纯浏览器模式。
+    const { detectHostedServer } = await import("../services/hosted/api");
+    const hosted = await detectHostedServer();
+    if (hosted) {
+        const { startHostedBrowser } = await import("../services/hosted/startup");
+        await startHostedBrowser(hosted);
+        return;
+    }
     await prepareBrowserStorage();
     const storage = createBrowserStorage();
     initializeStorage(storage);

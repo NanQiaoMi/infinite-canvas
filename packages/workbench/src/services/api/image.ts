@@ -69,6 +69,7 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
     const dimensions = parseImageDimensions(config.size);
     const ratio = dimensions ? `${dimensions.width}:${dimensions.height}` : config.size === "auto" ? undefined : config.size;
     const resolution = dimensions ? Object.keys(imageSizePresets).find((scale) => Object.values(imageSizePresets[scale]).includes(config.size))?.toUpperCase() : undefined;
+    const format = config.imageFormat === "gif" ? "gif" : config.imageFormat === "png" ? "png" : undefined;
     const result = await models.generateImages({
         call: requestConfig,
         prompt: config.systemPrompt ? `${config.systemPrompt}\n\n${prompt}` : prompt,
@@ -80,6 +81,13 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
             quality: config.quality,
             count: Math.max(1, Math.min(15, Math.floor(Math.abs(Number(config.count)) || 1))),
             background: config.background,
+            ...(format ? { format } : {}),
+            ...(format === "gif"
+                ? {
+                      frameCount: Math.max(2, Math.min(16, Math.floor(Number(config.imageFrameCount)) || 8)),
+                      frameDurationMs: Math.max(50, Math.min(1000, Math.floor(Number(config.imageFrameDurationMs)) || 120)),
+                  }
+                : {}),
         },
     }, options);
     return result.map((dataUrl) => ({ id: nanoid(), dataUrl }));

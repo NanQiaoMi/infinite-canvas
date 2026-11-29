@@ -7,6 +7,7 @@ import { PluginScope } from "@infinite-canvas/plugin-sdk/scope";
 import { layouts, themes } from "@infinite-canvas/plugin-sdk/builtin";
 import { applicationBinding, pluginRegistry } from "@workbench/lib/plugins/registry";
 import { usePluginStore } from "@workbench/stores/use-plugin-store";
+import { useHostingStore } from "@workbench/stores/use-hosting-store";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { network } from "@workbench/services/network/runtime";
 import { exportAppConfig, importAppConfig } from "@workbench/services/config-file";
@@ -39,6 +40,7 @@ const allTabs: SettingsTab[] = [
 
 function AppConfigPanel() {
     const configInputRef = useRef<HTMLInputElement>(null);
+    const hosted = useHostingStore((state) => state.serverMode);
     const [view, setView] = useState<{ tabId: string; scope: PluginScope } | null>(null);
     const open = useConfigStore((state) => state.isConfigOpen);
     const selection = useConfigStore((state) => state.configSelection);
@@ -46,7 +48,7 @@ function AppConfigPanel() {
     const configModel = useConfigStore((state) => state.configModel);
     usePluginStore((state) => state.revision);
     const appearanceEmpty = !pluginRegistry.query(themes, applicationBinding).length && !pluginRegistry.query(layouts, applicationBinding).length;
-    const appTabs = allTabs.filter((tab) => tab.id !== "builtin:appearance" || !appearanceEmpty);
+    const appTabs = allTabs.filter((tab) => !(hosted && tab.id === "builtin:channels")).filter((tab) => tab.id !== "builtin:appearance" || !appearanceEmpty);
     const current = appTabs.find((tab) => tab.id === selection.tab) ?? appTabs[0];
     const activeId = current.id;
     useLayoutEffect(() => {
@@ -103,13 +105,15 @@ function AppConfigPanel() {
                 </Tabs.Trigger>)}
             </Tabs.List>
             <div className="mt-4 shrink-0 border-t border-(--channel-line) pt-3">
-                <div className="grid grid-cols-2 sm:gap-1">
-                    <Button type="button" variant="ghost" className="h-9 min-w-0 px-1 sm:px-2" title="导入配置" aria-label="导入配置" onClick={() => configInputRef.current?.click()}><Upload aria-hidden className="size-4" /><span className="hidden sm:inline">导入</span></Button>
-                    <Button type="button" variant="ghost" className="h-9 min-w-0 px-1 sm:px-2" title="导出配置" aria-label="导出配置" onClick={() => {
-                        void exportAppConfig().catch(() => { if (view && !view.scope.signal.aborted) toast.error("配置导出失败，请重试", workbenchMessageOptions.error); });
-                    }}><Download aria-hidden className="size-4" /><span className="hidden sm:inline">导出</span></Button>
-                </div>
-                <p className="m-0 hidden pt-2 text-center text-xs leading-5 whitespace-nowrap text-(--channel-tertiary) sm:block">含密钥，请妥善保管</p>
+                {hosted ? <p className="m-0 hidden px-1 text-xs leading-5 text-(--channel-tertiary) sm:block">渠道与密钥由站点管理员维护</p> : <>
+                    <div className="grid grid-cols-2 sm:gap-1">
+                        <Button type="button" variant="ghost" className="h-9 min-w-0 px-1 sm:px-2" title="导入配置" aria-label="导入配置" onClick={() => configInputRef.current?.click()}><Upload aria-hidden className="size-4" /><span className="hidden sm:inline">导入</span></Button>
+                        <Button type="button" variant="ghost" className="h-9 min-w-0 px-1 sm:px-2" title="导出配置" aria-label="导出配置" onClick={() => {
+                            void exportAppConfig().catch(() => { if (view && !view.scope.signal.aborted) toast.error("配置导出失败，请重试", workbenchMessageOptions.error); });
+                        }}><Download aria-hidden className="size-4" /><span className="hidden sm:inline">导出</span></Button>
+                    </div>
+                    <p className="m-0 hidden pt-2 text-center text-xs leading-5 whitespace-nowrap text-(--channel-tertiary) sm:block">含密钥，请妥善保管</p>
+                </>}
             </div>
         </div>
         <Tabs.Content key={activeId} value={activeId} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

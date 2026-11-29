@@ -98,6 +98,13 @@ async function checkCase(script: CallScript, sample: Case) {
                     const events = await request({ ...value, method: "post" }) as unknown[];
                     for (const event of events) onEvent(event);
                 },
+                poll: async (load: () => Promise<unknown>, extract: (value: unknown) => unknown) => {
+                    for (;;) {
+                        const result = extract(await load());
+                        if (result !== null && result !== undefined && result !== false) return result;
+                        throw new Error("测试未准备更多轮询响应");
+                    }
+                },
                 onDelta: (text: string) => deltas.push(text),
                 toBlob: async (source: string) => {
                     assert.ok([imageUrl, lastImageUrl, videoUrl, audioUrl].includes(source), "未知参考素材");
@@ -217,6 +224,28 @@ const fixtures: Fixture[] = [
                 response: { created: 123, data: [{ b64_json: "AA==" }] },
             }],
             result: [{ b64_json: "AA==" }],
+        }, {
+            name: "GIF 异步队列轮询并保留动图格式",
+            input: { model: "gpt-image-2", options: { format: "gif", frameCount: 12, frameDurationMs: 200 } },
+            steps: [{
+                method: "post", url: root + "/v1/images/generations", headers: bearer,
+                data: {
+                    model: "gpt-image-2",
+                    prompt: "测试提示词",
+                    n: 1,
+                    output_format: "gif",
+                    frame_count: 12,
+                    frame_duration_ms: 200,
+                    size: "1024x1024",
+                    quality: "high",
+                    background: "transparent",
+                },
+                response: { task_id: "task-1", status: "queued", data: [] },
+            }, {
+                method: "get", url: root + "/v1/tasks/task-1", headers: bearer,
+                response: { task_id: "task-1", status: "succeeded", data: [{ b64_json: "R0lG" }] },
+            }],
+            result: [{ b64_json: "R0lG", dataUrl: "data:image/gif;base64,R0lG" }],
         }],
     },
     {

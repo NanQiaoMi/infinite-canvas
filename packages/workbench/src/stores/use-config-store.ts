@@ -42,6 +42,12 @@ export type AiConfig = {
     quality: string;
     size: string;
     background: string;
+    /** 图片输出格式；服务端兼容 GIF 上游时由生成工具写入。 */
+    imageFormat?: "png" | "gif";
+    /** GIF 帧数（字符串与其它生成参数保持一致，便于表单复用）。 */
+    imageFrameCount?: string;
+    /** GIF 每帧时长（毫秒）。 */
+    imageFrameDurationMs?: string;
     count: string;
     canvasImageCount: string;
     proxyEnabled: boolean;
@@ -55,6 +61,8 @@ const GROUP_MODEL_SEPARATOR = "::";
 const OPENAI_BASE_URL = "https://api.openai.com";
 export const LOCAL_PROXY_PACKAGE = "@basketikun/canvas-proxy";
 export const DEFAULT_LOCAL_PROXY_URL = "http://127.0.0.1:23210";
+/** 服务端模式下密钥保存在服务端，脚本仍需要一个非空占位值才能构造请求。 */
+export const SERVER_MANAGED_KEY = "infinite-canvas-hosted";
 
 export const defaultConfig: AiConfig = {
     channelMode: "local",
@@ -256,7 +264,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string, reque
         groupId: group.id,
         model: model!.name,
         baseUrl: channel.baseUrl,
-        apiKey: group.apiKey,
+        apiKey: group.apiKey || (group.hasApiKey ? SERVER_MANAGED_KEY : ""),
         systemPrompt: config.systemPrompt,
         reasoningEffort: config.reasoningEffort,
         scriptId,
@@ -287,6 +295,22 @@ export async function loadChannelConfig() {
     const initial = saved === null ? await channels.save(defaultConfig.channels) : saved;
     useConfigStore.setState((state) => ({ config: withChannels(state.config, initial.map(createModelChannel)) }));
     void importChannelFromUrl();
+}
+
+/** 服务端模式下用下发的渠道替换本地选择，默认模型取管理端配置，缺失时取第一个可用模型。 */
+export function applyHostedChannels(channels: ModelChannel[], defaults: Partial<Record<ModelCapability, string>> = {}) {
+    const normalized = channels.map(createModelChannel);
+    useConfigStore.setState((state) => {
+        const base: AiConfig = {
+            ...state.config,
+            imageModel: defaults.image ?? "",
+            videoModel: defaults.video ?? "",
+            textModel: defaults.text ?? "",
+            audioModel: defaults.audio ?? "",
+            model: "",
+        };
+        return { config: withChannels(base, normalized) };
+    });
 }
 
 /** 地址栏带 baseUrl 与 apiKey 时补齐渠道与分组，读取后立即从地址栏移除；模型由渠道设置面板自动拉取。 */

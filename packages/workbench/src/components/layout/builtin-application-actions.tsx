@@ -10,6 +10,7 @@ import { useConfigStore } from "@workbench/stores/use-config-store";
 import { useAgentStore } from "@workbench/stores/use-agent-store";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import { GitHubLink } from "./github-link";
+import { QuotaIndicator } from "./quota-indicator";
 import { VersionReleaseModal } from "./version-release-modal";
 
 export const applicationActionClassName = "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-stone-600 transition-colors hover:bg-black/5 hover:text-stone-950 disabled:cursor-not-allowed disabled:opacity-40 dark:text-stone-300 dark:hover:bg-white/10 dark:hover:text-white [&_svg]:size-4";
@@ -29,6 +30,7 @@ export function registerBuiltinApplicationActions() {
                 const canvasScope = target.canvasScope;
                 return [
                     { id: "builtin:docs", type: "external", title: "文档", icon: <BookOpen className="size-4" />, href: DOCS_URL },
+                    { id: "builtin:quota", type: "content", title: "额度", content: <QuotaIndicator /> },
                     { id: "builtin:config", type: "action", title: "配置", icon: <Settings2 className="size-4" />, hidden: !target.showConfig, run: () => {
                         ctx.scope.signal.throwIfAborted();
                         useConfigStore.getState().openConfigDialog(false);

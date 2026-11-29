@@ -106,26 +106,40 @@ describe("生成工具定义与模型解析", () => {
             expect(res.model).toBe("img-1");
         }
         expect(calls.generation.length).toBe(1);
-        const request = calls.generation[0] as { config: { model: string; count: string; background: string }; prompt: string };
+        const request = calls.generation[0] as { config: { model: string; count: string; background: string; imageFormat?: string }; prompt: string };
         expect(request.config.model).toBe(imageOption);
         expect(request.config.count).toBe("2");
         expect(request.config.background).toBe("transparent");
+        expect(request.config.imageFormat).toBe("png");
         expect(request.prompt).toBe("一只橘猫");
     });
 
-    it("generate_image 对 GIF 需求明确返回不支持，不发起请求", async () => {
+    it("generate_image 对 GIF 需求传递格式与帧参数", async () => {
         const { runtime, calls } = fakeRuntime();
         const res = await executeGenerateImage(
-            { tool: "generate_image", arguments: { prompt: "一只会动的橘猫", format: "gif" } },
+            { tool: "generate_image", arguments: { prompt: "一只会动的橘猫", format: "gif", frame_count: 12, frame_duration_ms: 200 } },
             { signal: signal() },
             runtime,
         );
-        expect(res.ok).toBe(false);
-        if (!res.ok) {
-            expect(res.code).toBe("unsupported");
-            expect(res.error).toContain("GIF");
-        }
-        expect(calls.generation.length).toBe(0);
+        expect(res.ok).toBe(true);
+        expect(calls.generation.length).toBe(1);
+        const request = calls.generation[0] as { config: { imageFormat?: string; imageFrameCount?: string; imageFrameDurationMs?: string } };
+        expect(request.config.imageFormat).toBe("gif");
+        expect(request.config.imageFrameCount).toBe("12");
+        expect(request.config.imageFrameDurationMs).toBe("200");
+    });
+
+    it("generate_image 在未显式指定格式时按提示词识别 GIF", async () => {
+        const { runtime, calls } = fakeRuntime();
+        const res = await executeGenerateImage(
+            { tool: "generate_image", arguments: { prompt: "做一张会动的橘猫表情包" } },
+            { signal: signal() },
+            runtime,
+        );
+        expect(res.ok).toBe(true);
+        const request = calls.generation[0] as { config: { imageFormat?: string; imageFrameCount?: string } };
+        expect(request.config.imageFormat).toBe("gif");
+        expect(request.config.imageFrameCount).toBe("8");
     });
 
     it("generate_image 缺少提示词时返回参数错误", async () => {

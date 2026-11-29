@@ -5,7 +5,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import open from "open";
-import { startLocalServer, type LocalWeb } from "@infinite-canvas/server";
+import { startHostedServer, startLocalServer, type LocalWeb } from "@infinite-canvas/server";
 import { startMcpServer } from "@infinite-canvas/server/server/mcp";
 import { DEFAULT_PORT, saveConfig } from "@infinite-canvas/server/config";
 import { StorageError } from "@infinite-canvas/shared/storage-data";
@@ -15,19 +15,32 @@ export async function runCli(web: LocalWeb, entryUrl: string) {
     try {
         const { values, positionals } = parseArgs({
             allowPositionals: true,
-            options: { registry: { type: "string" }, "data-dir": { type: "string", default: path.join(homedir(), ".infinite-canvas", "workspace") }, port: { type: "string", default: String(DEFAULT_PORT) }, open: { type: "boolean" }, "skip-plugins": { type: "boolean" }, help: { type: "boolean", short: "h" }, debug: { type: "boolean" } },
+            options: { registry: { type: "string" }, "data-dir": { type: "string" }, port: { type: "string", default: String(DEFAULT_PORT) }, host: { type: "string", default: "0.0.0.0" }, "web-dir": { type: "string" }, open: { type: "boolean" }, "skip-plugins": { type: "boolean" }, help: { type: "boolean", short: "h" }, debug: { type: "boolean" } },
         });
         if (values.help) {
-            console.log("用法：infinite-canvas serve [--data-dir <目录>] [--port <端口>] [--open] [--skip-plugins]\n      infinite-canvas mcp\n      infinite-canvas plugin add|update|remove|enable|disable|list|registry\n\nserve 启动画布并把业务数据保存在目录中；mcp 连接已启动的服务。\n--skip-plugins 本次跳过第三方插件启动，保留数据和启用选择，可在插件设置中逐个重新启用。\n需要 Node.js 22 或更高版本。按 Ctrl+C 停止服务。");
+            console.log("用法：infinite-canvas serve [--data-dir <目录>] [--port <端口>] [--open] [--skip-plugins]\n      infinite-canvas hosted [--data-dir <目录>] [--web-dir <目录>] [--host <地址>] [--port <端口>] [--open]\n      infinite-canvas mcp\n      infinite-canvas plugin add|update|remove|enable|disable|list|registry\n\nserve 启动画布并把业务数据保存在目录中；hosted 启动服务端模式，由服务端托管渠道、额度与中转，并向访客提供网页。\nmcp 连接已启动的本地服务。\n--skip-plugins 本次跳过第三方插件启动，保留数据和启用选择，可在插件设置中逐个重新启用。\nhosted 模式默认监听 0.0.0.0，--web-dir 指向构建后的网页目录（默认 apps/web/dist）。\n需要 Node.js 22 或更高版本。按 Ctrl+C 停止服务。");
+        } else if (positionals[0] === "hosted") {
+            const port = Number(values.port);
+            if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("INVALID_PORT");
+            const dataDirectory = path.resolve(values["data-dir"] ?? path.join(homedir(), ".infinite-canvas", "hosted"));
+            const service = await startHostedServer({ dataDirectory, host: values.host, port, webDirectory: values["web-dir"] });
+            const stop = () => { void service.close().catch(() => { console.error("停止服务时遇到问题，请保留数据目录后重试。"); process.exitCode = 1; }); };
+            process.once("SIGINT", stop);
+            process.once("SIGTERM", stop);
+            console.log(`无限画布服务端模式\n打开地址：${service.url}\n管理后台：${service.url}/admin\n数据目录：${service.config.dataDirectory}\n网页目录：${service.config.webDirectory}`);
+            if (service.initialAdminPassword) {
+                console.log(`初始管理员：${service.config.adminUsername}\n初始密码：${service.initialAdminPassword}\n请立即登录管理后台并妥善保存；该密码只在首次初始化时显示。`);
+            }
+            if (values.open) await open(`${service.url}/admin`).catch(() => console.error("未能自动打开浏览器，请复制上方地址打开管理后台。"));
         } else if (positionals[0] === "plugin") {
-            await runPluginCommand(positionals.slice(1), path.resolve(values["data-dir"]), values.registry);
+            await runPluginCommand(positionals.slice(1), path.resolve(values["data-dir"] ?? path.join(homedir(), ".infinite-canvas", "workspace")), values.registry);
         } else if (positionals.length === 1 && positionals[0] === "mcp") {
             await startMcpServer();
         } else if (positionals.length === 0 || positionals.length === 1 && positionals[0] === "serve") {
             const port = Number(values.port);
             if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("INVALID_PORT");
             const development = entryUrl.endsWith(".ts");
-            const dataDirectory = path.resolve(values["data-dir"]);
+            const dataDirectory = path.resolve(values["data-dir"] ?? path.join(homedir(), ".infinite-canvas", "workspace"));
             const mcp = development ? { command: process.execPath, args: ["--import", import.meta.resolve("tsx"), fileURLToPath(entryUrl), "mcp"] } : { command: process.execPath, args: [fileURLToPath(entryUrl), "mcp"] };
             const urlFile = path.join(dataDirectory, ".canvas.url");
             const service = await startLocalServer({ dataDirectory, web, port, skipThirdPartyPlugins: values["skip-plugins"], mcp: development ? mcp : undefined }).catch(async (error) => {
