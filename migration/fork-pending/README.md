@@ -39,7 +39,14 @@
   - 旧 localforage `agent_conversations` 中的 canvas 会话按 `canvasProjectId` 迁移为 1.0 线程，用 localStorage 标记保证幂等；旧 chat 会话无项目归属，暂不迁移
   - 图片队列/批量任务恢复依赖 fork 服务端队列，1.0 生图请求为阻塞式且不暴露任务 ID，留到第六批服务端模式重写
   - `tests/conversation-session-adapter.test.ts`：13 个用例（标题提炼、消息互转、持久化、迁移、运行态隔离）
-- [ ] 第五批：画布对话面板 UI（并入画布 Agent 面板）
+- [x] 第五批：画布对话面板 UI（并入画布 Agent 面板）（2026-11-30）
+  - 在 1.0 Agent 面板新增「助手」标签，保留原生聊天/历史/MCP，不改动原有入口
+  - 面板使用 1.0 的 shadcn/ai-elements 组件重写，移除 antd 与 i18n 依赖
+  - `services/api/conversation.ts` 通过 1.0 调用脚本走文本工具协议；`runAgentTurn` 接入生图、改图、`apply_prompt` 与画布工具
+  - 会话复用第四批的 1.0 chat store；运行态按线程隔离，并在运行期间锁定原生聊天与历史删除，避免并发写同一会话
+  - 历史中选中带 `agentMessage` 的线程会自动回到「助手」标签；旧 canvas 会话在打开项目时自动迁移
+  - `apply_prompt` 通过路由 opener 打开创作页，不再整页刷新
+  - `tests/conversation-presentation.test.ts`：5 个工具卡片文案用例；开发预览已验证标签、空态、消息、错误态与历史跳转
 - [ ] 第六批：服务端模式重写（Express/FsStorage）
 
 ## 验证基线（2026-11-29，upstream a848b46）

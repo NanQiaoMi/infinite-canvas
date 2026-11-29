@@ -10,7 +10,7 @@ type AgentStore = {
     width: number;
     panelOpen: boolean;
     panelClosing: boolean;
-    activeTab: "chat" | "history" | "mcp";
+    activeTab: "chat" | "assistant" | "history" | "mcp";
     canvasContext: AgentCanvasContext | null;
     runningThreadId: string;
     controller: AbortController | null;
