@@ -30,7 +30,7 @@ AI 请求由浏览器直接发往你配置的 OpenAI 兼容接口，画布、资
   <sub>无限画布 · 系列海报网格排布，左侧元素面板可检索、定位与显隐</sub>
 </p>
 
-## 核心功能
+## 核心功能与界面预览
 
 - **画布工作流**：文本、图片、视频、音频、生成配置与分组节点，连线传递提示词与参考图，结果保留参数，可重试与二次编辑。
 - **AI 生成**：多渠道 OpenAI 兼容接口，图片张数、比例、参考图、透明背景与自定义调用脚本；任务排队、自动重试、刷新后恢复。
@@ -42,6 +42,111 @@ AI 请求由浏览器直接发往你配置的 OpenAI 兼容接口，画布、资
 - **同步与插件**：WebDAV 同步画布与资产；画布插件可扩展节点类型、渲染与工具栏动作。
 
 完整功能说明见 [features.mdx](docs/content/docs/overview/features.mdx)。
+
+### 功能模块展示
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/home.webp" alt="首页概览" />
+      <br />
+      <sub><b>首页工作台</b> · 统一入口、今日额度与提示词精选</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/chat.webp" alt="AI 对话与画布助手" />
+      <br />
+      <sub><b>AI 对话助手</b> · 拆解多步任务并自动调用工具排布画布</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/image-workbench.webp" alt="生图工作台" />
+      <br />
+      <sub><b>生图工作台</b> · 提示词润色、参考图、批量出图与参数记录</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/prompts.webp" alt="提示词中心" />
+      <br />
+      <sub><b>提示词库</b> · 多源聚合、标签检索、一键复制与加入资产</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/assets.webp" alt="我的资产" />
+      <br />
+      <sub><b>我的资产</b> · 统一收藏图片/文本/视频，支持标签筛选与导入导出</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/admin.webp" alt="管理后台" />
+      <br />
+      <sub><b>服务端管理后台</b> · 渠道托管、按能力与 IP 的额度策略配置</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/canvas-agent.png" alt="画布与 AI 助手面板" />
+      <br />
+      <sub><b>画布与 Agent 助手</b> · 在无限画布中直接对话生图、批量排布与调用本地 Agent</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/public/screenshots/video-workbench.png" alt="视频创作台" />
+      <br />
+      <sub><b>视频创作台</b> · 镜头运动提示词、参考图驱动与多清晰度视频生成</sub>
+    </td>
+  </tr>
+</table>
+
+### 连续推演与系列海报产出示例
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-image-ref.jpg" alt="角色参考图输入" />
+      <br />
+      <sub><b>参考图基准输入</b> · 作为画布连线节点上游，锁定角色造型与暖色纸纹质感</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-chat-autumn.jpg" alt="对话生图 · 秋日咖啡厅" />
+      <br />
+      <sub><b>对话生图 · 秋日咖啡厅</b> · 16:9 宽屏构图延展，保持角色一致性</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-chat-night.jpg" alt="对话生图 · 蓝调台灯夜景" />
+      <br />
+      <sub><b>对话生图 · 蓝调台灯夜景</b> · 跨昼夜光影迁移，暖色台灯与冷色夜窗对比</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-poster-storefront.jpg" alt="系列海报 · 秋日门店" />
+      <br />
+      <sub><b>系列海报 · 秋日门店手举牌</b> · 批量生成同一 IP 的户外店招与留白排版</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-poster-rainy-window.jpg" alt="系列海报 · 秋雨窗台" />
+      <br />
+      <sub><b>系列海报 · 秋雨窗台景深</b> · 玻璃雨滴纹理与前景虚化氛围推演</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-artifact-poster.jpg" alt="成品海报 · 拥抱咖啡杯" />
+      <br />
+      <sub><b>成品海报输出</b> · 角色与产品特写交互，直接导出用于宣传物料</sub>
+    </td>
+  </tr>
+</table>
+
+### 整体架构
+
+```mermaid
+flowchart LR
+  User["浏览器工作台 (React + Vite)"] -->|直连模式| API["OpenAI 兼容接口"]
+  User -->|可选服务端模式| Server["Server (渠道托管 / 额度 / 审计)"]
+  Server --> API
+  User <-->|WebSocket + Token| Agent["Canvas Agent (Codex / Claude)"]
+  Agent <-->|MCP| CLI["Claude Code / Codex / Antigravity"]
+```
 
 ## 快速开始
 
