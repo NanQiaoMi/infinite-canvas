@@ -96,6 +96,47 @@ AI 请求由浏览器直接发往你配置的 OpenAI 兼容接口，画布、资
   </tr>
 </table>
 
+### 连续推演与系列海报产出示例
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-image-ref.jpg" alt="角色参考图输入" />
+      <br />
+      <sub><b>参考图基准输入</b> · 作为画布连线节点上游，锁定角色造型与暖色纸纹质感</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-chat-autumn.jpg" alt="对话生图 · 秋日咖啡厅" />
+      <br />
+      <sub><b>对话生图 · 秋日咖啡厅</b> · 16:9 宽屏构图延展，保持角色一致性</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-chat-night.jpg" alt="对话生图 · 蓝调台灯夜景" />
+      <br />
+      <sub><b>对话生图 · 蓝调台灯夜景</b> · 跨昼夜光影迁移，暖色台灯与冷色夜窗对比</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-poster-storefront.jpg" alt="系列海报 · 秋日门店" />
+      <br />
+      <sub><b>系列海报 · 秋日门店手举牌</b> · 批量生成同一 IP 的户外店招与留白排版</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-poster-rainy-window.jpg" alt="系列海报 · 秋雨窗台" />
+      <br />
+      <sub><b>系列海报 · 秋雨窗台景深</b> · 玻璃雨滴纹理与前景虚化氛围推演</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/workflow-artifact-poster.jpg" alt="成品海报 · 拥抱咖啡杯" />
+      <br />
+      <sub><b>成品海报输出</b> · 角色与产品特写交互，直接导出用于宣传物料</sub>
+    </td>
+  </tr>
+</table>
+
 ### 整体架构
 
 ```mermaid
